@@ -83,6 +83,7 @@ async function setZoom(track, value) {
   if (!matches()) {
     await track.applyConstraints({ ...track.getConstraints(), advanced: [{ zoom: value }] });
   }
+  if (!matches()) await new Promise(resolve => setTimeout(resolve, 120));
   return matches();
 }
 
@@ -152,8 +153,20 @@ function createWideBackdrop(video) {
 
 // Some phones expose 0.6× as a zoom step, others as a separate rear camera.
 const wideKey = 'mayday-wide-camera';
-async function preferredCamera() {
-  let stream = await navigator.mediaDevices.getUserMedia(captureOptions());
+
+function isWideCandidate(device) {
+  return !/telephoto|tele\b|macro|depth|infrared|长焦|長焦|微距|景深/i.test(device.label);
+}
+
+function rememberWide(device) {
+  try {
+    localStorage.setItem(wideKey, device.deviceId);
+    localStorage.setItem(wideKey + '-label', device.label);
+  } catch {}
+}
+
+async function preferredCamera(video) {
+  const stream = video.srcObject;
   const track = stream.getVideoTracks()[0];
   const main = track.getSettings().deviceId;
   const result = { stream, main, active: 1, rear: [] };
@@ -165,38 +178,52 @@ async function preferredCamera() {
   if (!main || !navigator.mediaDevices.enumerateDevices) return result;
   const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
   const ultra = /ultra[ -]?wide|0[.,]6\s*[x×]|超广角|超廣角/i;
-  let saved;
-  try { saved = localStorage.getItem(wideKey); } catch {}
+  let saved, savedLabel;
+  try {
+    saved = localStorage.getItem(wideKey);
+    savedLabel = localStorage.getItem(wideKey + '-label');
+  } catch {}
   for (const device of devices) {
     if (device.kind !== 'videoinput' || !device.deviceId || device.deviceId === main) continue;
     if (/front|selfie|facetime|前置/i.test(device.label)) continue;
     if (ultra.test(device.label)) result.alternate = device.deviceId;
     else if (/rear|back|environment|后置|後置/i.test(device.label)) result.rear.push(device);
   }
-  if (result.rear.some(device => device.deviceId === saved)) {
-    result.alternate = saved;
-    result.manualLens = true;
-  }
-  if (!result.alternate) return result;
+  // IDs can change between browser sessions. Prefer the user's selection,
+  // then an explicit ultrawide name, then other plausible rear lenses.
+  const previous = result.rear.find(d => d.deviceId === saved)
+    || result.rear.find(d => d.label === savedLabel);
+  const candidate = result.rear.find(isWideCandidate);
+  const ids = new Set([previous?.deviceId, result.alternate, candidate?.deviceId].filter(Boolean));
+  if (!ids.size) return result;
 
-  // Release the default lens only after identifying a wide alternative. Start
-  // tracking once, with the final stream's dimensions.
   track.stop();
+  for (const id of ids) {
+    let next;
+    try {
+      next = await navigator.mediaDevices.getUserMedia(captureOptions(id));
+      const settings = next.getVideoTracks()[0].getSettings();
+      if (settings.facingMode === 'user' || (settings.deviceId && settings.deviceId !== id)) {
+        throw new Error('Requested rear camera unavailable');
+      }
+      video.srcObject = next;
+      await video.play();
+      result.stream = next;
+      result.alternate = id;
+      result.manualLens = result.rear.some(d => d.deviceId === id);
+      result.active = 0.6;
+      return result;
+    } catch {
+      next?.getTracks().forEach(t => t.stop());
+    }
+  }
+  result.stream = await navigator.mediaDevices.getUserMedia(captureOptions(main));
+  video.srcObject = result.stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia(captureOptions(result.alternate));
-    if (stream.getVideoTracks()[0].getSettings().facingMode === 'user') {
-      stream.getTracks().forEach(t => t.stop());
-      throw new Error('Rear camera required');
-    }
-    result.stream = stream;
-    result.active = 0.6;
-  } catch {
-    result.stream = await navigator.mediaDevices.getUserMedia(captureOptions(main));
-    if (result.manualLens) {
-      result.manualLens = false;
-      result.alternate = undefined;
-      try { localStorage.removeItem(wideKey); } catch {}
-    }
+    await video.play();
+  } catch (error) {
+    result.stream.getTracks().forEach(t => t.stop());
+    throw error;
   }
   return result;
 }
@@ -211,7 +238,15 @@ function installLensControls(system) {
   const track = () => video.srcObject.getVideoTracks()[0];
   const { main, rear } = system.lenses;
   let { alternate, manualLens = false, active } = system.lenses;
-  for (const device of rear) picker.add(new Option(device.label, device.deviceId));
+  // Android's camera numbers are identifiers, not focal lengths. The first
+  // generic rear option is the user's Wide preset. Preserve explicit ratios.
+  const wideIndex = rear.findIndex(isWideCandidate);
+  rear.forEach((device, index) => {
+    const ratio = device.label.match(/\b(\d+(?:[.,]\d+)?)\s*[x×](?![a-z0-9])/i);
+    const label = ratio ? ratio[1] + '×' : index === wideIndex
+      ? t.wide + ' 0.6×' : t.lens + ' ' + (index + 1);
+    picker.add(new Option(label, device.deviceId));
+  });
   let busy = false;
   let timer;
 
@@ -276,12 +311,13 @@ function installLensControls(system) {
         await changeCamera(selected);
         alternate = selected;
         manualLens = true;
-        try { localStorage.setItem(wideKey, selected); } catch {}
+        rememberWide(rear.find(device => device.deviceId === selected));
       } else if (value === 1) {
         if (main) await changeCamera(main);
         await setZoom(track(), 1);
       } else if (manualLens && active === 0.6) {
         // Tap the selected wide setting again to try another rear lens.
+        picker.value = alternate;
         picker.hidden = false;
         message(t.tryLens);
         return;
@@ -322,14 +358,16 @@ async function startWideCamera() {
   this.container.appendChild(video);
   let stream;
   try {
-    this.lenses = await preferredCamera();
-    stream = this.lenses.stream;
-    video.addEventListener('loadedmetadata', () => {
-      video.width = video.videoWidth;
-      video.height = video.videoHeight;
-      this._startAR();
-    }, { once: true });
+    // Request permission inside the tap. Some Android devices expose zoom and
+    // camera labels only once the first frames are available.
+    stream = await navigator.mediaDevices.getUserMedia(captureOptions());
     video.srcObject = stream;
+    await video.play();
+    this.lenses = await preferredCamera(video);
+    stream = this.lenses.stream;
+    video.width = video.videoWidth;
+    video.height = video.videoHeight;
+    this._startAR();
   } catch (error) {
     stream?.getTracks().forEach(track => track.stop());
     this.el.emit('arError', { error: 'VIDEO_FAIL', cause: error.name });
@@ -411,7 +449,10 @@ document.addEventListener('DOMContentLoaded', () => {
   sceneEl.addEventListener('arError', () => {
     clearTimeout(loadTimeout);
     const camera = sceneEl.systems['mindar-image-system']?.video;
-    if (camera && !camera.srcObject) camera.remove();
+    if (camera) {
+      camera.srcObject?.getTracks().forEach(t => t.stop());
+      camera.remove();
+    }
     showPermissionError();
   });
 
