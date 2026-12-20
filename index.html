@@ -9,12 +9,13 @@
   <meta http-equiv="Expires" content="0" />
   <meta name="theme-color" content="#170d0b" />
   <title>Mayday Concert · 02</title>
-  <link rel="stylesheet" href="./style.css?v=8" />
+  <link rel="stylesheet" href="./style.css?v=14" />
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
-  <script src="./app.js?v=15"></script>
+  <script src="./languages.js?v=1"></script>
+  <script src="./app.js?v=19"></script>
   <link rel="stylesheet" href="./ticket.css?v=1" />
-  <script defer src="./ticket.js?v=2"></script>
+  <script defer src="./ticket.js?v=3"></script>
 </head>
 <body>
 
@@ -23,9 +24,9 @@
     <div class="moon-pass">
       <div class="edition">AR LIVE ✦ VOL. 02</div>
       <h1 id="band">MAYDAY</h1>
-      <div class="concert">CONCERT</div>
-      <p id="onboarding-message" data-i18n="instructions">Scan your Mayday photo and swipe through eight concert clips.</p>
-      <button id="start-btn" disabled data-i18n="start" type="button">Start Camera</button>
+      <div class="concert" data-i18n="concert">CONCERT</div>
+      <p id="onboarding-message" data-i18n="scanClips">Scan your Mayday photo and swipe through eight concert clips.</p>
+      <button id="start-btn" disabled data-i18n="startCamera" type="button">Start Camera</button>
       <button id="get-ticket" type="button" aria-haspopup="dialog">
         <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h20v4a3 3 0 0 0 0 6v4H2v-4a3 3 0 0 0 0-6zM15 5v3m0 2v4m0 2v3"/></svg>
         <span>Get My Ticket</span>
@@ -49,6 +50,30 @@
     <p role="status"></p>
   </dialog>
 
+  <button id="sticks-toggle" type="button" aria-label="Light sticks" aria-pressed="false" hidden>
+    <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true">
+      <g transform="rotate(33 14 14)">
+        <rect x="11" y="4" width="6" height="13" rx="2.7" fill="currentColor"/>
+        <path d="M12.5 20v4h3v-4"/>
+      </g>
+      <path d="M8 4v6M5 7h6m10 9v4m-2-2h4M3 14h1"/>
+    </svg>
+  </button>
+  <div id="crowd" hidden aria-hidden="true"><div></div><div></div></div>
+  <div id="playbar" hidden>
+    <button id="sound" type="button" aria-label="Mute">
+      <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="silent" d="m16 9 6 6m0-6-6 6"/></svg>
+    </button>
+    <div class="track-info">
+      <div id="clip-number" aria-live="polite"></div>
+      <div class="progress" aria-hidden="true"></div>
+      <span data-i18n="swipe">Swipe to browse</span>
+    </div>
+    <button id="expand" type="button" aria-label="Expand video">
+      <svg viewBox="0 0 24 24"><path class="open" d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/><path class="shrink" d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/></svg>
+    </button>
+  </div>
+
   <div id="lenses" hidden>
     <output role="status"></output>
     <select hidden aria-label="Rear camera"><option value="" data-i18n="lens">Rear camera</option></select>
@@ -58,6 +83,9 @@
     </div>
   </div>
 
+  <button type="button" id="back-btn" aria-label="Back to first page">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+  </button>
   <!-- Exit button -->
   <button id="exit-btn" aria-label="Close" title="Close">✕</button>
 
@@ -93,6 +121,21 @@
     <a-entity video-carousel mindar-image-target="targetIndex: 0"></a-entity>
   </a-scene>
   <div id="carousel" hidden>
+    <div id="concert-lights" aria-hidden="true">
+      <div class="halo"></div><div class="halo"></div>
+      <div class="overture">
+        <i class="flare"></i><i class="flare"></i>
+        <svg viewBox="0 0 180 320" fill="none">
+          <rect x="-2" y="-2" width="184" height="324" rx="12" stroke="#afffff" stroke-width="2.5" pathLength="1"/>
+        </svg>
+        <svg class="sparks" viewBox="0 0 180 320" fill="#b7fbff">
+          <path id="glint" d="M0-8 1.5-1.5 7 0 1.5 1.5 0 8-1.5 1.5-7 0-1.5-1.5Z" transform="translate(-14 76)"/>
+          <use href="#glint" x="207" y="180"/><use href="#glint" x="168" y="-83"/>
+          <use href="#glint" x="35" y="245"/><use href="#glint" x="209" y="36"/>
+          <path d="M-7 20h3v3h-3zm-17 80h2v2h-2zm15 122h3v3h-3zm205-183h3v3h-3zm8 140h2v2h-2zm-18 114h3v3h-3zM60-8h2v2h-2zm78 339h3v3h-3z"/>
+        </svg>
+      </div>
+    </div>
     <video id="video1" data-src="./assets/video1.mp4" preload="metadata" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>
     <video id="video2" data-src="./assets/video2.mp4" preload="metadata" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>
     <video id="video3" data-src="./assets/video3.mp4" preload="metadata" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>

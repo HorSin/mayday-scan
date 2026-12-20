@@ -7,16 +7,10 @@
   const save = dialog.querySelector('a');
   const share = dialog.querySelector('#ticket-share');
   const status = dialog.querySelector('p');
-  const copy = {
-    en: ['Get My Ticket', 'My Concert Ticket', 'Close', 'Name on ticket', 'Your name', 'Save Ticket', 'Share',
-      'Creating your ticket…', 'Enter a name to save your ticket.', 'You can also press and hold the ticket to save it.', 'Close and reopen the ticket to retry.', 'Sharing failed. Try Save Ticket.'],
-    zh: ['领取我的纪念票', '我的演唱会纪念票', '关闭', '票面姓名', '你的名字', '保存纪念票', '分享',
-      '正在制作纪念票…', '输入姓名即可保存纪念票。', '也可以长按票面保存图片。', '请关闭纪念票并重新打开。', '分享失败，请尝试保存纪念票。'],
-    es: ['Obtener mi entrada', 'Mi entrada de recuerdo', 'Cerrar', 'Nombre en la entrada', 'Tu nombre', 'Guardar entrada', 'Compartir',
-      'Creando tu entrada…', 'Escribe tu nombre para guardar la entrada.', 'También puedes mantener pulsada la imagen para guardarla.', 'Cierra y vuelve a abrir la entrada.', 'No se pudo compartir. Intenta guardar la entrada.']
-  };
-  const [get, title, exit, label, placeholder, download, send, loading, prompt, hint, error, failed] =
-    copy[navigator.language.slice(0, 2)] || copy.en;
+  const { get, title, exit, label, placeholder, download, send, loading, prompt, hint, error, failed } = t.ticket;
+  const date = new Intl.DateTimeFormat(language, {
+    year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC'
+  }).format(new Date('2026-12-31T00:00:00Z'));
   open.querySelector('span').textContent = get;
   dialog.querySelector('h2').textContent = title;
   close.setAttribute('aria-label', exit);
@@ -55,14 +49,14 @@
       ctx.fillStyle = color;
       ctx.fillText(value, x, y, width);
     }
-    text('MAYDAY   /   FAN SOUVENIR', 68, 2013, 42, 760, gold);
-    text('31 DEC 2026', 1372, 2013, 44, 480, gold, 'right');
-    text(fan || 'MAYDAY FAN', 68, 2156, 106, 930);
+    text('MAYDAY   /   ' + t.souvenir, 68, 2013, 42, 760, gold);
+    text(date.toLocaleUpperCase(language), 1372, 2013, 44, 480, gold, 'right');
+    text(fan || t.fan, 68, 2156, 106, 930);
     text(seat, 1372, 2156, 82, 350, '#fff4e5', 'right');
     ctx.fillStyle = '#ea938477';
     ctx.fillRect(68, 2221, 1304, 3);
     text('№ 5525–' + serial, 68, 2323, 49, 680);
-    text('NOT VALID FOR ENTRY', 1372, 2323, 38, 610, gold, 'right');
+    text(t.disclaimer, 1372, 2323, 38, 610, gold, 'right');
     return canvas;
   }
 
@@ -92,7 +86,7 @@
         if (!blob) throw new Error('JPEG unavailable');
         if (url) URL.revokeObjectURL(url);
         url = URL.createObjectURL(blob);
-        preview.alt = [title, fan || 'MAYDAY FAN', seat, serial, '31 Dec 2026'].join(', ');
+        preview.alt = [title, fan || t.fan, seat, serial, date].join(', ');
         preview.src = url;
         preview.hidden = false;
         status.textContent = fan ? hint : prompt;
@@ -120,7 +114,8 @@
     if (event.key === 'Enter' && !event.isComposing) name.blur();
   });
   close.onclick = () => dialog.close();
-  dialog.addEventListener('close', () => {    if (dialog.open) return; // A queued close event can arrive after reopening.
+  dialog.addEventListener('close', () => {
+    if (dialog.open) return; // A queued close event can arrive after reopening.
     resetExport();
     preview.hidden = true;
     preview.removeAttribute('src');

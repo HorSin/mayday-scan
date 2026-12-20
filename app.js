@@ -8,65 +8,13 @@ window.addEventListener('pageshow', (e) => {
 // ---------------------------------------------------------------------------
 // i18n
 // ---------------------------------------------------------------------------
-const translations = {
-  en: {
-    wide: 'Wide',
-    standard: 'Standard',
-    lens: 'Rear camera',
-    tryLens: 'Choose a rear camera to try as the wide lens.',
-    noWide: 'This browser offers no 0.6× setting or separate wide lens.',
-    failed: 'Could not switch cameras.',
-    restart: 'Camera stopped. Reload to restart.',
-    instructions: 'Scan your Mayday photo and swipe through eight concert clips.',
-    start: 'Start Camera',
-    scanning: 'Looking for the image…',
-    scanInstruction: 'Point your camera at this image',
-    lost: 'Point your camera at the image',
-    permissionDenied: 'Camera access was denied. Please enable camera permissions in your browser settings and try again.',
-    retry: 'Try Again',
-  },
-  zh: {
-    wide: '广角',
-    standard: '标准',
-    lens: '后置摄像头',
-    tryLens: '请选择一个后置摄像头试用广角。',
-    noWide: '浏览器未提供 0.6× 或独立广角镜头。',
-    failed: '无法切换摄像头。',
-    restart: '摄像头已停止，请刷新页面。',
-    instructions: '扫描五月天照片，左右滑动浏览八段演唱会视频。',
-    start: '启动摄像头',
-    scanning: '正在寻找图片…',
-    scanInstruction: '请将摄像头对准此图片',
-    lost: '请将摄像头对准图片',
-    permissionDenied: '摄像头访问被拒绝。请在浏览器设置中启用摄像头权限后重试。',
-    retry: '重试',
-  },
-  es: {
-    wide: 'Gran angular',
-    standard: 'Normal',
-    lens: 'Cámara trasera',
-    tryLens: 'Elige una cámara trasera para probar el gran angular.',
-    noWide: 'El navegador no ofrece 0.6× ni otro gran angular.',
-    failed: 'No se pudo cambiar de cámara.',
-    restart: 'Cámara detenida. Recarga la página.',
-    instructions: 'Escanea tu foto de Mayday y desliza para ver ocho videos del concierto.',
-    start: 'Iniciar cámara',
-    scanning: 'Buscando la imagen…',
-    scanInstruction: 'Apunta la cámara hacia esta imagen',
-    lost: 'Apunta la cámara hacia la imagen',
-    permissionDenied: 'Se denegó el acceso a la cámara. Habilita los permisos de la cámara en la configuración de tu navegador e inténtalo de nuevo.',
-    retry: 'Reintentar',
-  },
-};
-
-function getLang() {
-  const lang = (navigator.language || 'en').slice(0, 2).toLowerCase();
-  return translations[lang] ? lang : 'en';
-}
-
-const t = translations[getLang()];
-
 function applyTranslations() {
+  const exit = document.getElementById('exit-btn');
+  exit.title = t.ticket.exit;
+  exit.setAttribute('aria-label', t.ticket.exit);
+  document.querySelector('#lenses select').setAttribute('aria-label', t.lens);
+  document.querySelector('#lenses [role="group"]').setAttribute('aria-label', t.zoom);
+  document.getElementById('scan-target-img').alt = t.scanInstruction;
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     const key = el.dataset.i18n;
     if (t[key]) el.textContent = t[key];
@@ -388,6 +336,26 @@ document.addEventListener('DOMContentLoaded', () => {
   let started = false;
   let foundOnce = false;
 
+  const back = document.getElementById('back-btn');
+  back.setAttribute('aria-label', t.back);
+  back.title = t.back;
+  back.addEventListener('click', () => {
+    back.disabled = true;
+    document.querySelectorAll('#carousel video').forEach(clip => {
+      clip.muted = true;
+      clip.pause();
+    });
+    const system = sceneEl.systems['mindar-image-system'];
+    try {
+      system.stop();
+    } finally {
+      // Also release a stream if tracking stopped mid lens switch.
+      system.video?.srcObject?.getTracks().forEach(track => track.stop());
+      // A new document clears MindAR's per-start window listeners and workers.
+      window.location.reload();
+    }
+  });
+
   document.getElementById('exit-btn').addEventListener('click', () => {
     // window.close() only works if the tab was opened by script (e.g. QR scan
     // on iOS opens a new tab), so try it first and fall back to a blank page.
@@ -416,9 +384,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Guard: getUserMedia unavailable in WKWebView, non-HTTPS, or old browsers.
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    messageEl.innerHTML =
-      'Camera not supported in this browser.<br>' +
-      'Please open this link in <strong>Safari</strong>.';
+    messageEl.textContent = t.unsupported;
     startBtn.style.display = 'none';
     return;
   }
@@ -457,8 +423,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (started) return;
     started = true;
     startBtn.disabled = true;
-    messageEl.textContent = t.instructions;
-    setStatus('📷 ' + t.start);
+    messageEl.textContent = t.scanClips;
+    setStatus('📷 ' + t.startCamera);
 
     // MindAR 1.2.5 requests the camera inside start(). Keep it first on tap.
     const mindSystem = sceneEl.systems['mindar-image-system'];
@@ -467,7 +433,7 @@ document.addEventListener('DOMContentLoaded', () => {
       mindSystem.start();
     } catch (error) {
       console.error('AR startup failed', error);
-      setStatus('AR could not start. Reload this page.');
+      setStatus(t.arError);
       startBtn.textContent = t.retry;
       startBtn.disabled = false;
       startBtn.onclick = () => window.location.reload();
@@ -501,9 +467,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Time only scanner initialization, never the user's permission decision.
     camera.addEventListener('loadedmetadata', () => {
-      setStatus('⏳ Loading AR engine…');
+      setStatus('⏳ ' + t.loading);
       loadTimeout = setTimeout(() => {
-        setStatus('AR is taking longer than expected. Reload if scanning does not start.');
+        setStatus(t.slow);
       }, 25000);
     }, { once: true });
 
@@ -536,9 +502,32 @@ AFRAME.registerComponent('video-carousel', {
     this.stage = document.getElementById('carousel');
     this.videos = [...this.stage.querySelectorAll('video')];
     this.frame = this.el.sceneEl.parentElement;
-    this.point = new THREE.Vector3();
-    this.axis = new THREE.Vector3();
+    this.tracker = this.el.sceneEl.systems['mindar-image-system'];
     this.active = 0;
+    this.bar = document.getElementById('playbar');
+    this.bar.querySelector('.progress').replaceChildren(...this.videos.map(() => document.createElement('i')));
+    const sound = document.getElementById('sound');
+    const expand = document.getElementById('expand');
+    this.refreshSound = () => {
+      const muted = this.videos[this.active].muted;
+      sound.classList.toggle('muted', muted);
+      sound.setAttribute('aria-label', muted ? t.unmute : t.mute);
+    };
+    this.videos.forEach(v => v.addEventListener('volumechange', this.refreshSound));
+    sound.onclick = () => {
+      const video = this.videos[this.active];
+      this.quiet = !video.muted;
+      video.muted = this.quiet;
+      video.play().catch(() => {});
+      this.refreshSound();
+    };
+    this.setExpanded = value => {
+      document.body.classList.toggle('expanded', value);
+      expand.setAttribute('aria-label', value ? t.collapse : t.expand);
+    };
+    expand.onclick = () => this.setExpanded(!document.body.classList.contains('expanded'));
+    this.setExpanded(false);
+
     this.found = false;
     this.el.addEventListener('targetFound', () => {
       this.found = true;
@@ -549,6 +538,8 @@ AFRAME.registerComponent('video-carousel', {
     this.el.addEventListener('targetLost', () => {
       this.found = false;
       this.stage.hidden = true;
+      this.bar.hidden = true;
+      this.setExpanded(false);
       this.videos.forEach(v => v.pause());
       document.dispatchEvent(new CustomEvent('ar-target-lost'));
     });
@@ -571,6 +562,7 @@ AFRAME.registerComponent('video-carousel', {
     this.frame.addEventListener('touchend', this.endSwipe);
     this.stage.onclick = () => {
       const video = this.videos[this.active];
+      this.quiet = false;
       video.muted = false;
       video.play().catch(() => {});
     };
@@ -580,6 +572,7 @@ AFRAME.registerComponent('video-carousel', {
     this.frame.removeEventListener('touchstart', this.startSwipe);
     this.frame.removeEventListener('touchend', this.endSwipe);
     this.stage.onclick = null;
+    this.videos.forEach(v => v.removeEventListener('volumechange', this.refreshSound));
   },
 
   showVideo() {
@@ -595,7 +588,11 @@ AFRAME.registerComponent('video-carousel', {
       }
     });
     if (!active.src) active.src = active.dataset.src;
-    active.muted = false;
+    active.muted = Boolean(this.quiet);
+    this.refreshSound();
+    this.bar.hidden = false;
+    document.getElementById('clip-number').textContent = [this.active + 1, this.videos.length].map(n => String(n).padStart(2, '0')).join(' / ');
+    this.bar.querySelectorAll('.progress i').forEach((dot, i) => dot.classList.toggle('current', i === this.active));
     active.play().catch(error => {
       if (error.name !== 'NotAllowedError' || !this.found || active !== this.videos[this.active]) return;
       active.muted = true;
@@ -614,26 +611,159 @@ AFRAME.registerComponent('video-carousel', {
 
   tick(time, delta) {
     if (!this.found) return;
-    const camera = this.el.sceneEl.camera;
-    const pose = this.el.object3D.matrix;
-    const point = this.point.setFromMatrixPosition(pose).applyMatrix4(camera.matrixWorldInverse);
-    if (point.z >= 0) return;
+    const { controller, video } = this.tracker;
+    const m = this.el.object3D.matrix.elements;
+    const depth = -m[14];
+    if (!controller || depth <= Math.abs(m[2]) / 2) return;
     const width = this.frame.clientWidth;
     const height = this.frame.clientHeight;
-    const scale = this.axis.setFromMatrixColumn(pose, 0).length();
-    const projected = scale * height * camera.projectionMatrix.elements[5] / (-2 * point.z);
-    point.applyMatrix4(camera.projectionMatrix);
-    const limit = Math.min(width * 0.58, height * 0.46);
-    const size = Math.min(limit, Math.max(limit * 0.62, projected * 1.15));
-    const half = size * 8 / 9;
-    const x = THREE.MathUtils.clamp((1 + point.x) * width / 2, size * 0.55, width - size * 0.55);
-    const y = THREE.MathUtils.clamp((1 - point.y) * height / 2 - projected * 0.7 - half,
-      half + height * 0.04, height - half - height * 0.06);
-    const k = this.x === null ? 1 : 1 - Math.exp(-(delta || 16) / 85);
+
+    // MindAR rotates the pose for a quarter-turned feed, but keeps the
+    // original projection. Map each focal length to its displayed axis.
+    const p = controller.getProjectionMatrix();
+    const rotated = video.width === controller.inputHeight && video.height === controller.inputWidth;
+    const fx = width * (rotated ? p[5] : p[0]) / 2;
+    const fy = height * (rotated ? p[0] : p[5]) / 2;
+    const x = width / 2 + fx * m[12] / depth;
+    const y = height / 2 - fy * m[13] / depth;
+
+    // The marker is one local unit wide. Project both ends of its centerline
+    // so tilting the print changes the measured width without tilting playback.
+    const leftDepth = depth + m[2] / 2;
+    const rightDepth = depth - m[2] / 2;
+    const dx = (m[12] + m[0] / 2) / rightDepth - (m[12] - m[0] / 2) / leftDepth;
+    const dy = (m[13] + m[1] / 2) / rightDepth - (m[13] - m[1] / 2) / leftDepth;
+    const size = Math.hypot(fx * dx, fy * dy);
+    if (!size || !Number.isFinite(size)) return;
+    const k = this.x === null ? 1 : 1 - Math.exp(-(delta || 16) / 55);
     this.x = THREE.MathUtils.lerp(this.x || 0, x, k);
     this.y = THREE.MathUtils.lerp(this.y || 0, y, k);
     this.size = THREE.MathUtils.lerp(this.size || 0, size, k);
-    this.stage.style.transform = 'translate3d(' + this.x + 'px,' + this.y + 'px,0) scale(' + this.size / 180 + ')';
+
+    // Pull both previews behind the main clip equally near either screen edge.
+    const scale = this.size / 180;
+    const room = (Math.min(this.x, width - this.x) - 8) / scale;
+    const spread = THREE.MathUtils.clamp(Math.floor(room * 0.96 - 52), 24, 151);
+    if (spread !== this.spread) {
+      this.stage.style.setProperty('--spread', spread + 'px');
+      this.spread = spread;
+    }
+    this.stage.style.transform = 'translate3d(' + this.x + 'px,' + this.y + 'px,0) scale(' + scale + ')';
     this.stage.hidden = false;
   },
+});
+
+// Concert effects. Playback and marker geometry remain independent.
+document.addEventListener('DOMContentLoaded', () => {
+  // Offline samples of the clips every 1.5 s. Tens encode 20-degree
+  // hue steps, units encode relative brightness. No frame reads on the phone.
+  const cues = {
+    "video1": [107, 106, 107, 107, 103, 105, 18, 18, 97, 97, 97, 97, 97, 96, 16, 95, 104, 25, 27, 105, 15, 103, 98, 97, 97, 106, 97, 103, 103, 104, 104, 94, 105, 97, 96, 96, 106, 106, 105, 0, 92],
+    "video2": [12, 11, 101, 101, 13, 29, 8, 6, 101, 104, 104, 104, 105, 105, 103, 101, 23, 4, 13, 82, 16, 17, 4, 4, 6, 6, 15, 16, 16, 97, 97, 96, 4, 15, 6, 7, 93, 15, 7, 12, 102, 102, 15, 0, 12],
+    "video3": [112, 112, 112, 112, 112, 113, 113, 113, 113, 102, 115, 112, 102, 105, 106, 105, 105, 105, 105, 105, 106, 102, 102, 114, 114, 115, 106, 105, 115, 114, 0, 0],
+    "video4": [106, 105, 105, 15, 15, 15, 15, 15, 105, 105, 113, 113, 6, 6, 117, 117, 107, 102, 107, 105, 106, 105, 16, 16, 16, 15, 15, 105, 104, 104, 104, 105, 105, 16, 112, 112, 106, 106, 106, 105, 24, 112, 16, 112, 102, 0, 101],
+    "video5": [103, 103, 104, 124, 104, 104, 103, 105, 104, 104, 115, 105, 113, 103, 103, 105, 104, 104, 105, 104, 103, 3, 3, 15, 15, 105, 104, 13, 13, 12, 13, 103, 102, 102, 104, 103, 103, 102, 103, 103, 103, 103, 122, 122, 104, 103, 103, 3, 3, 2, 3, 104, 104, 103, 103, 104, 103, 104, 4, 4, 104, 103, 104, 104, 103, 103, 104, 102, 103, 174, 105, 102, 102, 112, 0, 121],
+    "video6": [114, 106, 115, 104, 104, 116, 104, 106, 114, 114, 104, 114, 102, 104, 104, 104, 105, 103, 105, 103, 103, 104, 104, 103, 104, 104, 117, 105, 105, 6, 16, 14, 104, 15, 106, 113, 113, 115, 115, 14, 104, 13, 104, 105, 105, 105, 104, 105, 106, 105, 115, 104, 8, 114, 104, 104, 103, 167, 166, 106, 107, 106, 105, 112, 103, 113, 105, 115, 115, 105, 114, 106, 105, 114, 15, 105, 166, 166, 166, 131, 133],
+    "video7": [103, 103, 106, 15, 3, 103, 104, 113, 7, 6, 6, 6, 4, 5, 4, 14, 4, 103, 104, 104, 103, 103, 102, 93, 93, 93, 106, 106, 104, 6, 6, 5, 102, 92, 92, 107, 96, 96, 106, 105, 105, 105, 105, 105, 115, 103, 2, 2, 14, 105, 6, 92, 91, 177, 0, 173],
+    "video8": [93, 103, 103, 8, 174, 102, 102, 102, 124, 104, 15, 5, 5, 3, 24, 115, 103, 104, 103, 102, 103, 12, 102, 2, 2, 3, 3, 102, 5, 15, 114, 14, 105, 16, 16, 105, 103, 112, 103, 113, 113, 93, 14, 14, 105, 115, 103, 103, 102, 103, 103, 6, 24, 104, 105, 103, 112, 102, 113, 102, 103, 102, 15, 114, 104, 104, 4, 14, 14, 4, 114, 6, 5, 123, 104, 102, 124, 113, 124, 107, 105, 103, 13, 15, 104, 104, 103, 115, 103, 105, 115, 101, 115, 123, 12, 173, 106, 105, 105, 105, 115, 4, 4, 94, 93, 3, 14, 14, 144, 105, 104, 105, 105, 103, 103, 15, 14, 14, 104, 104, 114, 114, 135, 3, 14, 14, 12, 14, 112, 112, 115, 14, 3, 4, 123, 5, 5, 6, 114, 108, 108, 40, 100, 100, 100, 114, 118, 116, 115, 113, 115, 15, 25, 16, 26, 16, 28, 27, 27, 28, 18, 27, 26, 26, 104, 104, 16, 19, 12, 15, 103, 105, 12, 12, 13, 16, 15, 15, 18, 18, 110, 100, 100, 100, 100, 0, 0]
+  };
+  const stage = document.getElementById('carousel');
+  const lights = document.getElementById('concert-lights');
+  const button = document.getElementById('sticks-toggle');
+  const crowd = document.getElementById('crowd');
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const label = t.sticks;
+  // Two small rows sway as units. Individual sticks have no animation loops.
+  [...crowd.children].forEach((row, layer) => {
+    const count = layer ? 15 : 22;
+    for (let i = 0; i < count; i++) {
+      const stick = document.createElement('i');
+      stick.style.left = ((i + .5) * 100 / count) + '%';
+      stick.style.height = (24 + layer * 24 + (i * 31 + layer * 11) % 44) + '%';
+      stick.style.transform = 'rotate(' + ((i * 13 + layer * 5) % 29 - 14) + 'deg)';
+      row.appendChild(stick);
+    }
+  });
+  button.title = label;
+  button.setAttribute('aria-label', label);
+
+  let found = false, opened = false, sticks = false, limited = false;
+  let lastCue, lastFrame, samples, slow, frameId;
+  const halos = lights.querySelectorAll('.halo');
+  let front = 0;
+
+  function syncLight() {
+    if (!found || document.hidden || document.body.classList.contains('expanded')) return;
+    const video = stage.querySelector('video[data-slot="0"]');
+    if (!video || !cues[video.id]) return;
+    const timeline = cues[video.id];
+    const index = limited || motion.matches ? 0 : Math.floor(video.currentTime / 1.5);
+    const cue = timeline[Math.min(index, timeline.length - 1)];
+    if (cue === lastCue) return;
+    lastCue = cue;
+    const hue = Math.floor(cue / 10) * 20;
+    const level = cue % 10;
+    const color = 'hsl(' + (hue || 348) + ',100%,' + (58 + level * 2) + '%)';
+    front = 1 - front;
+    halos[front].style.color = color;
+    halos[front].style.opacity = String(.42 + level * .06);
+    halos[1 - front].style.opacity = '0';
+    button.style.setProperty('--accent', color);
+  }
+
+  // Use the browser's video clock, including after swipes and looping.
+  for (const video of stage.querySelectorAll('video')) {
+    video.addEventListener('playing', syncLight);
+    video.addEventListener('timeupdate', syncLight);
+  }
+  function monitor(now) {
+    if (lastFrame) {
+      samples++;
+      if (now - lastFrame > 45) slow++;
+      if (samples >= 24) {
+        if (slow >= 10) {
+          limited = true;
+          update();
+          return;
+        }
+        samples = slow = 0;
+      }
+    }
+    lastFrame = now;
+    frameId = requestAnimationFrame(monitor);
+  }
+  function update() {
+    cancelAnimationFrame(frameId);
+    const visible = found && !document.hidden && !document.body.classList.contains('expanded');
+    const still = limited || motion.matches;
+    button.hidden = !visible;
+    crowd.hidden = !visible || !sticks;
+    button.setAttribute('aria-pressed', String(sticks));
+    crowd.classList.toggle('still', still);
+    lights.classList.toggle('still', still);
+    if (!visible || still) lights.classList.remove('opening');
+    if (!visible) return;
+    syncLight();
+    if (!opened) {
+      opened = true;
+      if (!still) lights.classList.add('opening');
+    }
+    if (!still) {
+      lastFrame = samples = slow = 0;
+      frameId = requestAnimationFrame(monitor);
+    }
+  }
+  button.addEventListener('click', () => { sticks = !sticks; update(); });
+  lights.addEventListener('animationend', event => {
+    if (event.animationName === 'concert-intro') lights.classList.remove('opening');
+  });
+  document.addEventListener('ar-target-found', () => {
+    found = true;
+    // The carousel sets its active clip synchronously after this event.
+    queueMicrotask(update);
+  });
+  document.addEventListener('ar-target-lost', () => { found = false; update(); });
+  document.addEventListener('visibilitychange', update);
+  motion.addEventListener?.('change', update);
+  new MutationObserver(update).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 });
