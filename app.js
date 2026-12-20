@@ -107,51 +107,66 @@ document.addEventListener('DOMContentLoaded', () => {
     return;
   }
 
-  startBtn.addEventListener('click', async () => {
+  // Enable the button once a tap can request the camera synchronously.
+  function enableScanner() {
+    startBtn.disabled = false;
+    setStatus('');
+  }
+  if (sceneEl.hasLoaded) enableScanner();
+  else {
+    setStatus(t.scanning);
+    sceneEl.addEventListener('loaded', enableScanner, { once: true });
+  }
+
+  let loadTimeout;
+  sceneEl.addEventListener('arReady', () => {
+    clearTimeout(loadTimeout);
+    setStatus('');
+    onboardingEl.classList.add('hidden');
+    scanningOverlayEl.hidden = false;
+  });
+
+  sceneEl.addEventListener('arError', () => {
+    clearTimeout(loadTimeout);
+    const camera = sceneEl.systems['mindar-image-system']?.video;
+    if (camera && !camera.srcObject) camera.remove();
+    showPermissionError();
+  });
+
+  startBtn.addEventListener('click', () => {
     if (started) return;
     started = true;
     startBtn.disabled = true;
+    messageEl.textContent = t.instructions;
+    setStatus('📷 ' + t.start);
 
-    // Let MindAR open the camera once, after the scene is ready.
-    setStatus('⏳ Loading AR engine…');
-
-    // Unlock iOS media engine for video elements inside the gesture handler.
-    ['video1', 'video2', 'video3', 'video4', 'video5'].forEach((id) => {
-      const video = document.getElementById(id);
-      const p = video.play();
-      if (p && typeof p.then === 'function') p.then(() => video.pause()).catch(() => {});
-      else video.pause();
-    });
-
-    if (!sceneEl.hasLoaded) await new Promise(resolve => sceneEl.addEventListener('loaded', resolve, {once:true}));
+    // MindAR 1.2.5 requests the camera inside start(). Keep it first on tap.
     const mindSystem = sceneEl.systems['mindar-image-system'];
-    if (!mindSystem) { showPermissionError(); return; }
-
     try {
       mindSystem.start();
-    } catch (err) {
-      showPermissionError();
+    } catch (error) {
+      console.error('AR startup failed', error);
+      setStatus('AR could not start. Reload this page.');
+      startBtn.textContent = t.retry;
+      startBtn.disabled = false;
+      startBtn.onclick = () => window.location.reload();
       return;
     }
 
-    // AR ready — hide onboarding card and show scanning instructions.
-    sceneEl.addEventListener('arReady', () => {
-      setStatus('');
-      onboardingEl.classList.add('hidden');
-      scanningOverlayEl.hidden = false;
+    // Time only scanner initialization, never the user's permission decision.
+    mindSystem.video.addEventListener('loadedmetadata', () => {
+      setStatus('⏳ Loading AR engine…');
+      loadTimeout = setTimeout(() => {
+        setStatus('AR is taking longer than expected. Reload if scanning does not start.');
+      }, 25000);
     }, { once: true });
 
-    // Fallback: surface an error if arReady never fires within 25 s.
-    const loadTimeout = setTimeout(() => {
-      if (started) showPermissionError();
-    }, 25000);
-    sceneEl.addEventListener('arReady', () => clearTimeout(loadTimeout), { once: true });
-    sceneEl.addEventListener('arError', () => clearTimeout(loadTimeout), { once: true });
-  });
-
-  // Catch any MindAR error — not just VIDEO_FAIL — so the page never freezes.
-  sceneEl.addEventListener('arError', () => {
-    showPermissionError();
+    // Activate media during the gesture without waiting for video downloads.
+    for (const video of document.querySelectorAll('video[id^="video"]')) {
+      if (!video.src) video.src = video.dataset.src;
+      video.play()?.catch(() => {});
+      video.pause();
+    }
   });
 
   document.addEventListener('ar-target-found', () => {

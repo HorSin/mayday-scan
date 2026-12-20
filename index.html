@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="./style.css?v=3" />
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+  <script src="./app.js?v=7"></script>
 </head>
 <body>
 
@@ -21,7 +22,7 @@
       <p id="onboarding-message" data-i18n="instructions">
         Grant camera permissions and point your camera at the image to see the magic!
       </p>
-      <button id="start-btn" data-i18n="start" type="button">Start Camera</button>
+      <button id="start-btn" disabled data-i18n="start" type="button">Start Camera</button>
       <p id="onboarding-status" class="status" hidden></p>
     </div>
   </div>
@@ -47,6 +48,15 @@
     <span data-i18n="lost">Point your camera at the image</span>
   </div>
 
+  <!-- Keep media downloads out of the A-Frame scene load barrier. -->
+  <div aria-hidden="true" style="position:fixed;left:-200vw;width:1px;height:1px;overflow:hidden">
+    <video id="video1" data-src="./assets/video1.mp4" preload="metadata" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>
+    <video id="video2" data-src="./assets/video2.mp4" preload="metadata" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>
+    <video id="video3" data-src="./assets/video3.mp4" preload="metadata" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>
+    <video id="video4" data-src="./assets/video4.mp4" preload="metadata" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>
+    <video id="video5" data-src="./assets/video5.mp4" preload="metadata" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>
+  </div>
+
   <a-scene
     mindar-image="imageTargetSrc: ./mayday2.mind; autoStart: false; uiScanning: no; uiLoading: no; uiError: no; filterMinCF: 0.001; filterBeta: 50;"
     color-space="sRGB"
@@ -55,14 +65,6 @@
     device-orientation-permission-ui="enabled: false"
     embedded
   >
-    <a-assets>
-      <video id="video1" src="./assets/video1.mp4" preload="auto" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>
-      <video id="video2" src="./assets/video2.mp4" preload="auto" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>
-      <video id="video3" src="./assets/video3.mp4" preload="auto" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>
-      <video id="video4" src="./assets/video4.mp4" preload="auto" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>
-      <video id="video5" src="./assets/video5.mp4" preload="auto" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>
-    </a-assets>
-
     <a-camera position="0 0 0" look-controls="enabled: false" cursor="fuse: false; rayOrigin: mouse;" raycaster="far: 10000; objects: .clickable"></a-camera>
 
     <a-entity video-carousel mindar-image-target="targetIndex: 0">
@@ -74,6 +76,5 @@
     </a-entity>
   </a-scene>
 
-  <script src="./app.js?v=6"></script>
 </body>
 </html>
