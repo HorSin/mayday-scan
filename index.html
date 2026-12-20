@@ -8,10 +8,10 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <title>AR Experience</title>
-  <link rel="stylesheet" href="./style.css?v=5" />
+  <link rel="stylesheet" href="./style.css?v=6" />
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
-  <script src="./app.js?v=10"></script>
+  <script src="./app.js?v=11"></script>
 </head>
 <body>
 
@@ -57,34 +57,25 @@
     <span data-i18n="lost">Point your camera at the image</span>
   </div>
 
-  <!-- Keep media downloads out of the A-Frame scene load barrier. -->
-  <div aria-hidden="true" style="position:fixed;left:-200vw;width:1px;height:1px;overflow:hidden">
+  <div id="camera-frame">
+  <a-scene
+    mindar-image="imageTargetSrc: ./mayday2.mind; autoStart: false; uiScanning: no; uiLoading: no; uiError: no; filterMinCF: 0.001; filterBeta: 50;"
+    color-space="sRGB"
+    renderer="antialias: false; maxCanvasWidth: 640; maxCanvasHeight: 640"
+    vr-mode-ui="enabled: false"
+    device-orientation-permission-ui="enabled: false"
+    embedded
+  >
+    <a-camera position="0 0 0" look-controls="enabled: false" wasd-controls="enabled: false"></a-camera>
+    <a-entity video-carousel mindar-image-target="targetIndex: 0"></a-entity>
+  </a-scene>
+  <div id="carousel" hidden>
     <video id="video1" data-src="./assets/video1.mp4" preload="metadata" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>
     <video id="video2" data-src="./assets/video2.mp4" preload="metadata" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>
     <video id="video3" data-src="./assets/video3.mp4" preload="metadata" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>
     <video id="video4" data-src="./assets/video4.mp4" preload="metadata" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>
     <video id="video5" data-src="./assets/video5.mp4" preload="metadata" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>
   </div>
-
-  <div id="camera-frame">
-  <a-scene
-    mindar-image="imageTargetSrc: ./mayday2.mind; autoStart: false; uiScanning: no; uiLoading: no; uiError: no; filterMinCF: 0.001; filterBeta: 50;"
-    color-space="sRGB"
-    renderer="colorManagement: true, physicallyCorrectLights"
-    vr-mode-ui="enabled: false"
-    device-orientation-permission-ui="enabled: false"
-    embedded
-  >
-    <a-camera position="0 0 0" look-controls="enabled: false" cursor="fuse: false; rayOrigin: mouse;" raycaster="far: 10000; objects: .clickable"></a-camera>
-
-    <a-entity video-carousel mindar-image-target="targetIndex: 0">
-      <a-entity class="carousel-slot" geometry="primitive: plane; width: 1; height: 2" material="shader: flat; src: #video1; transparent: true; opacity: 1" position="0 0 0"></a-entity>
-      <a-entity class="carousel-slot" geometry="primitive: plane; width: 1; height: 2" material="shader: flat; src: #video2; transparent: true; opacity: 1" position="0 0 0"></a-entity>
-      <a-entity class="carousel-slot" geometry="primitive: plane; width: 1; height: 2" material="shader: flat; src: #video3; transparent: true; opacity: 1" position="0 0 0"></a-entity>
-      <a-entity class="carousel-slot" geometry="primitive: plane; width: 1; height: 2" material="shader: flat; src: #video4; transparent: true; opacity: 1" position="0 0 0"></a-entity>
-      <a-entity class="carousel-slot" geometry="primitive: plane; width: 1; height: 2" material="shader: flat; src: #video5; transparent: true; opacity: 1" position="0 0 0"></a-entity>
-    </a-entity>
-  </a-scene>
   </div>
 
 </body>

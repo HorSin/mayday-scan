@@ -289,3 +289,31 @@ a-scene {
   font: 15px/1.35 system-ui;
   border-radius: 16px;
 }
+
+/* Keep video compositing off the WebGL texture upload path. */
+#carousel {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  perspective: 620px;
+  touch-action: none;
+}
+#carousel video {
+  position: absolute;
+  width: 180px;
+  height: 320px;
+  left: -90px;
+  top: -160px;
+  object-fit: contain;
+  pointer-events: none;
+  transition: transform 220ms ease, opacity 220ms ease;
+  opacity: 0;
+}
+#carousel video[data-slot="0"] { opacity: 1; z-index: 2; pointer-events: auto; }
+#carousel video[data-slot="-1"] { transform: translateX(-130px) rotateY(35deg) scale(.7); opacity: .65; }
+#carousel video[data-slot="1"] { transform: translateX(130px) rotateY(-35deg) scale(.7); opacity: .65; }
+#carousel video[data-slot="-2"] { transform: translateX(-196px) rotateY(50deg) scale(.5); }
+#carousel video[data-slot="2"] { transform: translateX(196px) rotateY(-50deg) scale(.5); }

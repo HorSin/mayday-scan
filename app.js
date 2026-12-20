@@ -80,6 +80,18 @@ async function setZoom(track, value) {
   return matches();
 }
 
+// Use the same capture preferences on every lens. Do not feed portrait
+// display dimensions back into Android's sensor resolution constraints.
+function captureOptions(deviceId) {
+  const video = {
+    facingMode: { ideal: 'environment' },
+    width: { ideal: 640 }, height: { ideal: 480 },
+    frameRate: { ideal: 24 }, resizeMode: { ideal: 'none' },
+  };
+  if (deviceId) video.deviceId = { exact: deviceId };
+  return { audio: false, video };
+}
+
 async function installLensControls(system) {
   const video = system.video;
   const panel = document.getElementById('lenses');
@@ -115,11 +127,7 @@ async function installLensControls(system) {
     const previous = track().getSettings().deviceId;
     if (previous === id) return;
     const open = async deviceId => {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { deviceId: { exact: deviceId }, facingMode: { ideal: 'environment' },
-          width: { ideal: video.width }, height: { ideal: video.height } },
-      });
+      const stream = await navigator.mediaDevices.getUserMedia(captureOptions(deviceId));
       try {
         if (stream.getVideoTracks()[0].getSettings().facingMode === 'user') {
           throw new Error('Rear camera required');
@@ -141,6 +149,7 @@ async function installLensControls(system) {
       throw error;
     } finally {
       if (track().readyState === 'live') {
+        video.dispatchEvent(new Event('resize'));
         system._resize();
         system.controller.processVideo(video);
       }
@@ -215,10 +224,7 @@ async function startWideCamera() {
   this.container.appendChild(video);
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { facingMode: 'environment', resizeMode: { ideal: 'none' } },
-    });
+    stream = await navigator.mediaDevices.getUserMedia(captureOptions());
     const track = stream.getVideoTracks()[0];
     await setZoom(track, 1).catch(() => false);
     video.addEventListener('loadedmetadata', () => {
@@ -340,7 +346,14 @@ document.addEventListener('DOMContentLoaded', () => {
     let ratio = 0;
     function fitCamera() {
       if (!camera.videoWidth || !camera.videoHeight) return;
+      // MindAR's input loader checks width/height to detect a quarter turn.
       const next = camera.videoWidth / camera.videoHeight;
+      const controller = mindSystem.controller;
+      if (controller) {
+        const rotated = (controller.inputWidth > controller.inputHeight) !== (next > 1);
+        camera.width = rotated ? controller.inputHeight : controller.inputWidth;
+        camera.height = rotated ? controller.inputWidth : controller.inputHeight;
+      }
       if (ratio === next) return;
       const changed = ratio !== 0;
       ratio = next;
@@ -359,12 +372,11 @@ document.addEventListener('DOMContentLoaded', () => {
       }, 25000);
     }, { once: true });
 
-    // Activate media during the gesture without waiting for video downloads.
-    for (const video of document.querySelectorAll('video[id^="video"]')) {
-      if (!video.src) video.src = video.dataset.src;
-      video.play()?.catch(() => {});
-      video.pause();
-    }
+    // Prime just the first clip in the gesture, after requesting the camera.
+    const first = document.getElementById('video1');
+    if (!first.src) first.src = first.dataset.src;
+    first.play()?.catch(() => {});
+    first.pause();
   });
 
   document.addEventListener('ar-target-found', () => {
@@ -382,189 +394,109 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// video-carousel A-Frame component
-// All 3D scene manipulation lives here, scoped to the target entity.
-// ---------------------------------------------------------------------------
+// Let MindAR track the photo, but let the browser composite the videos directly.
+// Only the anchor's projected position and distance drive the upright carousel.
 AFRAME.registerComponent('video-carousel', {
-  schema: {
-    swipeThreshold: { type: 'number', default: 40 },
-  },
-
-  init: function () {
-    this.mod = (n, m) => ((n % m) + m) % m;
-    this.activeIndex = 0;
+  init() {
+    this.stage = document.getElementById('carousel');
+    this.videos = [...this.stage.querySelectorAll('video')];
+    this.frame = this.el.sceneEl.parentElement;
+    this.point = new THREE.Vector3();
+    this.axis = new THREE.Vector3();
+    this.active = 0;
     this.found = false;
+    this.el.addEventListener('targetFound', () => {
+      this.found = true;
+      this.x = null;
+      document.dispatchEvent(new CustomEvent('ar-target-found'));
+      this.showVideo();
+    });
+    this.el.addEventListener('targetLost', () => {
+      this.found = false;
+      this.stage.hidden = true;
+      this.videos.forEach(v => v.pause());
+      document.dispatchEvent(new CustomEvent('ar-target-lost'));
+    });
 
-    this.videos = [1, 2, 3, 4, 5].map((i) => document.getElementById(`video${i}`));
-    this.slots = Array.from(this.el.querySelectorAll('.carousel-slot'));
-
-    // Target transforms keyed by signed offset from the active slot (-2..+2).
-    // +2 and -2 share the same look (they sit directly behind ±1) but mirrored.
-    const DEG = Math.PI / 180;
-    const FLOAT_Y = 1.4; // lifts the carousel clear above the (portrait) target image plane (~0.75 half-height + larger plane half-height of 0.75)
-    const FLOAT_Z = 0.3; // brings the carousel forward, toward the camera
-    this.slotConfigs = {
-      0: { position: [0, FLOAT_Y, 0.05 + FLOAT_Z], rotationY: 0, scale: 1, opacity: 1 },
-      1: { position: [0.55, FLOAT_Y, 0 + FLOAT_Z], rotationY: -35 * DEG, scale: 0.7, opacity: 0.55 },
-      [-1]: { position: [-0.55, FLOAT_Y, 0 + FLOAT_Z], rotationY: 35 * DEG, scale: 0.7, opacity: 0.55 },
-      2: { position: [0.85, FLOAT_Y, -0.1 + FLOAT_Z], rotationY: -50 * DEG, scale: 0.5, opacity: 0.25 },
-      [-2]: { position: [-0.85, FLOAT_Y, -0.1 + FLOAT_Z], rotationY: 50 * DEG, scale: 0.5, opacity: 0.25 },
+    this.startSwipe = event => {
+      this.touch = this.found && event.touches.length === 1 ? event.touches[0] : null;
     };
-
-    this._targets = this.slots.map(() => null);
-
-    // Smoothed world transform for the anchor entity itself — prevents the
-    // "lever arm" amplification of pose-estimation jitter on floating elements.
-    this._anchorPos = null;
-    this._anchorQuat = null;
-
-    this.onTargetFound = this.onTargetFound.bind(this);
-    this.onTargetLost = this.onTargetLost.bind(this);
-    this.onTouchStart = this.onTouchStart.bind(this);
-    this.onTouchEnd = this.onTouchEnd.bind(this);
-
-    this.el.addEventListener('targetFound', this.onTargetFound);
-    this.el.addEventListener('targetLost', this.onTargetLost);
-
-    const canvas = this.el.sceneEl.canvas;
-    canvas.addEventListener('touchstart', this.onTouchStart, { passive: true });
-    canvas.addEventListener('touchend', this.onTouchEnd, { passive: false });
-
-    this.layoutCarousel();
-  },
-
-  remove: function () {
-    this.el.removeEventListener('targetFound', this.onTargetFound);
-    this.el.removeEventListener('targetLost', this.onTargetLost);
-    const canvas = this.el.sceneEl.canvas;
-    canvas.removeEventListener('touchstart', this.onTouchStart);
-    canvas.removeEventListener('touchend', this.onTouchEnd);
-  },
-
-  onTargetFound: function () {
-    this.found = true;
-    // Reset smoothed anchor so it snaps to the initial pose instead of lerping
-    // in from whatever stale position was last set.
-    this._anchorPos = null;
-    this._anchorQuat = null;
-    document.dispatchEvent(new CustomEvent('ar-target-found'));
-    this.playActiveVideo();
-  },
-
-  onTargetLost: function () {
-    this.found = false;
-    document.dispatchEvent(new CustomEvent('ar-target-lost'));
-    this.pauseAllVideos();
-  },
-
-  onTouchStart: function (e) {
-    const touch = e.changedTouches[0];
-    this.touchStartX = touch.clientX;
-    this.touchStartY = touch.clientY;
-  },
-
-  onTouchEnd: function (e) {
-    if (this.touchStartX === undefined) return;
-    const touch = e.changedTouches[0];
-    const dx = touch.clientX - this.touchStartX;
-    const dy = touch.clientY - this.touchStartY;
-    if (Math.abs(dx) > this.data.swipeThreshold && Math.abs(dx) > Math.abs(dy)) {
-      e.preventDefault();
-      // Swipe left -> reveal next video (index + 1); swipe right -> previous.
-      this.setActive(this.mod(this.activeIndex + (dx < 0 ? 1 : -1), this.slots.length));
-    }
-  },
-
-  setActive: function (newIndex) {
-    if (newIndex === this.activeIndex) return;
-    this.activeIndex = newIndex;
-    this.layoutCarousel();
-    if (this.found) this.playActiveVideo();
-  },
-
-  // Computes the desired end-state transform for every slot and stores it;
-  // tick() interpolates toward these targets every frame.
-  layoutCarousel: function () {
-    const count = this.slots.length;
-    this.slots.forEach((slotEl, i) => {
-      // Signed shortest offset in range [-2, +1] for 4 items, then fold +2/-2.
-      let offset = this.mod(i - this.activeIndex + 2, count) - 2;
-      const cfg = this.slotConfigs[offset] !== undefined
-        ? this.slotConfigs[offset]
-        : this.slotConfigs[Math.sign(offset) * 2];
-
-      const quaternion = new THREE.Quaternion().setFromEuler(
-        new THREE.Euler(0, cfg.rotationY, 0)
-      );
-
-      this._targets[i] = {
-        position: new THREE.Vector3(cfg.position[0], cfg.position[1], cfg.position[2]),
-        quaternion,
-        scale: new THREE.Vector3(cfg.scale, cfg.scale, cfg.scale),
-        opacity: cfg.opacity,
-      };
-    });
-  },
-
-  tick: function (time, deltaMs) {
-    if (!this._targets) return;
-    const dt = deltaMs || 16;
-
-    // --- Step 1: smooth the anchor entity itself in world space.
-    // MindAR writes a raw jittery pose to this.el.object3D each system-tick.
-    // We read that raw pose, lerp our smoothed copy toward it, then write the
-    // smoothed pose back. This eliminates the "lever arm" effect that makes
-    // elements floating above the anchor shake far more than the anchor itself.
-    if (this.found) {
-      const anchorObj = this.el.object3D;
-      if (!this._anchorPos) {
-        // First frame after target found — snap immediately, no lerp.
-        this._anchorPos = anchorObj.position.clone();
-        this._anchorQuat = anchorObj.quaternion.clone();
-      } else {
-        const ka = 1 - Math.exp(-dt / 80); // responsive to real movement
-        this._anchorPos.lerp(anchorObj.position, ka);
-        this._anchorQuat.slerp(anchorObj.quaternion, ka);
+    this.endSwipe = event => {
+      if (!this.touch || !this.found) return;
+      const dx = event.changedTouches[0].clientX - this.touch.clientX;
+      const dy = event.changedTouches[0].clientY - this.touch.clientY;
+      this.touch = null;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+        const n = this.videos.length;
+        this.active = (this.active + (dx < 0 ? 1 : -1) + n) % n;
+        this.showVideo();
       }
-      anchorObj.position.copy(this._anchorPos);
-      anchorObj.quaternion.copy(this._anchorQuat);
-    }
-
-    // --- Step 2: lerp each slot to its layout target (carousel animation).
-    const k = 1 - Math.exp(-dt / 220);
-    this.slots.forEach((slotEl, i) => {
-      const target = this._targets[i];
-      if (!target) return;
-
-      const obj = slotEl.object3D;
-      obj.position.lerp(target.position, k);
-      obj.quaternion.slerp(target.quaternion, k);
-      obj.scale.lerp(target.scale, k);
-
-      const mesh = slotEl.getObject3D('mesh');
-      if (mesh && mesh.material) {
-        mesh.material.opacity = THREE.MathUtils.lerp(mesh.material.opacity, target.opacity, k);
-      }
-    });
+    };
+    this.frame.addEventListener('touchstart', this.startSwipe, { passive: true });
+    this.frame.addEventListener('touchend', this.endSwipe);
+    this.stage.onclick = () => {
+      const video = this.videos[this.active];
+      video.muted = false;
+      video.play().catch(() => {});
+    };
   },
 
-  playActiveVideo: function () {
+  remove() {
+    this.frame.removeEventListener('touchstart', this.startSwipe);
+    this.frame.removeEventListener('touchend', this.endSwipe);
+    this.stage.onclick = null;
+  },
+
+  showVideo() {
+    const active = this.videos[this.active];
     this.videos.forEach((video, i) => {
-      if (i === this.activeIndex) {
-        video.muted = false;
-        const p = video.play();
-        if (p && typeof p.catch === 'function') p.catch(() => {});
-      } else {
+      const offset = (i - this.active + 7) % 5 - 2;
+      video.dataset.slot = offset;
+      if (video !== active) {
         video.pause();
         video.muted = true;
       }
     });
+    if (!active.src) active.src = active.dataset.src;
+    active.muted = false;
+    active.play().catch(error => {
+      if (error.name !== 'NotAllowedError' || !this.found || active !== this.videos[this.active]) return;
+      active.muted = true;
+      active.play().catch(() => {});
+    });
+    // Defer preview metadata until the main video can actually play.
+    const previews = () => {
+      if (!this.found || active !== this.videos[this.active]) return;
+      for (const video of this.videos) {
+        if (Math.abs(Number(video.dataset.slot)) === 1 && !video.src) video.src = video.dataset.src;
+      }
+    };
+    if (active.readyState >= 2) previews();
+    else active.addEventListener('loadeddata', previews, { once: true });
   },
 
-  // Pause without resetting currentTime so playback resumes where it left
-  // off once the target is re-detected (per spec: "pauses", not "restarts").
-  pauseAllVideos: function () {
-    this.videos.forEach((video) => video.pause());
+  tick(time, delta) {
+    if (!this.found) return;
+    const camera = this.el.sceneEl.camera;
+    const pose = this.el.object3D.matrix;
+    const point = this.point.setFromMatrixPosition(pose).applyMatrix4(camera.matrixWorldInverse);
+    if (point.z >= 0) return;
+    const width = this.frame.clientWidth;
+    const height = this.frame.clientHeight;
+    const scale = this.axis.setFromMatrixColumn(pose, 0).length();
+    const projected = scale * height * camera.projectionMatrix.elements[5] / (-2 * point.z);
+    point.applyMatrix4(camera.projectionMatrix);
+    const limit = Math.min(width * 0.58, height * 0.46);
+    const size = Math.min(limit, Math.max(limit * 0.62, projected * 1.15));
+    const half = size * 8 / 9;
+    const x = THREE.MathUtils.clamp((1 + point.x) * width / 2, size * 0.55, width - size * 0.55);
+    const y = THREE.MathUtils.clamp((1 - point.y) * height / 2 - projected * 0.7 - half,
+      half + height * 0.04, height - half - height * 0.06);
+    const k = this.x === null ? 1 : 1 - Math.exp(-(delta || 16) / 85);
+    this.x = THREE.MathUtils.lerp(this.x || 0, x, k);
+    this.y = THREE.MathUtils.lerp(this.y || 0, y, k);
+    this.size = THREE.MathUtils.lerp(this.size || 0, size, k);
+    this.stage.style.transform = 'translate3d(' + this.x + 'px,' + this.y + 'px,0) scale(' + this.size / 180 + ')';
+    this.stage.hidden = false;
   },
 });
