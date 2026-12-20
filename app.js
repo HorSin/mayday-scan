@@ -383,6 +383,7 @@ document.addEventListener('DOMContentLoaded', () => {
     startBtn.disabled = false;
     started = false;
     document.getElementById('language-picker').disabled = false;
+    document.getElementById('open-booth').disabled = false;
   }
 
   function hideOnboarding() {
@@ -435,6 +436,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (started) return;
     started = true;
     document.getElementById('language-picker').disabled = true;
+    document.getElementById('open-booth').disabled = true;
     startBtn.disabled = true;
     messageEl.textContent = t.scanClips;
     setStatus('📷 ' + t.startCamera);

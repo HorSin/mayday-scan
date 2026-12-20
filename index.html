@@ -13,9 +13,11 @@
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
   <script src="./languages.js?v=4"></script>
-  <script src="./app.js?v=20"></script>
+  <script src="./app.js?v=21"></script>
   <link rel="stylesheet" href="./ticket.css?v=1" />
   <script defer src="./ticket.js?v=5"></script>
+  <link rel="stylesheet" href="./booth.css?v=2" />
+  <script defer src="./booth.js?v=4"></script>
 </head>
 <body>
 
@@ -34,13 +36,49 @@
       <div class="concert" data-i18n="concert">CONCERT</div>
       <p id="onboarding-message" data-i18n="scanClips">Scan your Mayday photo and swipe through eight concert clips.</p>
       <button id="start-btn" disabled data-i18n="startCamera" type="button">Start Camera</button>
-      <button id="get-ticket" type="button" aria-haspopup="dialog">
-        <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h20v4a3 3 0 0 0 0 6v4H2v-4a3 3 0 0 0 0-6zM15 5v3m0 2v4m0 2v3"/></svg>
-        <span>Get My Ticket</span>
-      </button>
+      <div class="extras">
+        <button id="get-ticket" type="button" aria-haspopup="dialog">
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h20v4a3 3 0 0 0 0 6v4H2v-4a3 3 0 0 0 0-6zM15 5v3m0 2v4m0 2v3"/></svg>
+          <span>Get My Ticket</span>
+        </button>
+        <button id="open-booth" type="button" aria-haspopup="dialog">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4q2 0 2 2v11q0 2-2 2H3q-2 0-2-2V8q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></svg>
+          <span>Photo Booth</span>
+        </button>
+      </div>
       <p id="onboarding-status" class="status" hidden></p>
     </div>
   </div>
+
+  <dialog id="booth" aria-labelledby="booth-title">
+    <header>
+      <h2 id="booth-title"></h2>
+      <button id="booth-close" type="button" autofocus>×</button>
+    </header>
+    <div class="booth-frame">
+      <video muted playsinline autoplay></video>
+      <canvas aria-hidden="true"></canvas>
+      <img hidden alt="" />
+      <output hidden></output>
+    </div>
+    <div id="booth-frames" role="group" hidden></div>
+    <p role="status"></p>
+    <div class="booth-actions" id="booth-live" hidden>
+      <button id="booth-timer" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M9 2h6m-3 4V2m0 12 3-4m3-2 2-2"/></svg>3s
+      </button>
+      <button id="booth-shutter" type="button"></button>
+      <button id="booth-flip" type="button">
+        <svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 0 1 15-6l3 3m0-6v6h-6m6 5a9 9 0 0 1-15 6l-3-3m0 6v-6h6"/></svg>
+      </button>
+    </div>
+    <div class="booth-actions" id="booth-review" hidden>
+      <button type="button" id="booth-retake"></button>
+      <a id="booth-save" download="Mayday-Photo.jpg"></a>
+      <button type="button" id="booth-share" hidden></button>
+    </div>
+    <button id="booth-retry" type="button" hidden></button>
+  </dialog>
 
   <dialog id="souvenir" aria-labelledby="souvenir-title">
     <header>
