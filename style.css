@@ -440,3 +440,21 @@ a-scene .a-enter-vr, a-scene .a-enter-ar { display: none; }
   #crowd > div, #concert-lights .overture { animation: none; }
   #concert-lights .halo { transition: none; }
 }
+
+.language-switch {
+  position: absolute; z-index: 2; top: calc(14px + env(safe-area-inset-top));
+  right: calc(68px + env(safe-area-inset-right)); display: flex; gap: 6px;
+  align-items: center; justify-content: center; min-height: 44px; padding: 0 13px;
+  font-size: 13px; font-weight: 700; border-radius: 24px;
+  color: #ffdaa6; background: #201109ed; border: 1px solid #d297638c;
+}
+.language-switch::after {
+  content: ''; width: 5px; height: 5px; margin: -3px 0 0 2px;
+  border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+.language-switch:focus-within { outline: 2px solid white; outline-offset: 2px; }
+#language-picker { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
+
+@media (orientation: landscape) and (max-height: 600px) {
+  .language-switch { right: auto; left: calc(14px + env(safe-area-inset-left)); }
+}

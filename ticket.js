@@ -7,17 +7,22 @@
   const save = dialog.querySelector('a');
   const share = dialog.querySelector('#ticket-share');
   const status = dialog.querySelector('p');
-  const { get, title, exit, label, placeholder, download, send, loading, prompt, hint, error, failed } = t.ticket;
-  const date = new Intl.DateTimeFormat(language, {
-    year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC'
-  }).format(new Date('2026-12-31T00:00:00Z'));
-  open.querySelector('span').textContent = get;
-  dialog.querySelector('h2').textContent = title;
-  close.setAttribute('aria-label', exit);
-  dialog.querySelector('label').textContent = label;
-  name.placeholder = placeholder;
-  save.textContent = download;
-  share.textContent = send;
+  let date;
+  function translateTicket() {
+    const copy = t.ticket;
+    date = new Intl.DateTimeFormat(language, {
+      year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC'
+    }).format(new Date('2026-12-31T00:00:00Z'));
+    open.querySelector('span').textContent = copy.get;
+    dialog.querySelector('h2').textContent = copy.title;
+    close.setAttribute('aria-label', copy.exit);
+    dialog.querySelector('label').textContent = copy.label;
+    name.placeholder = copy.placeholder;
+    save.textContent = copy.download;
+    share.textContent = copy.send;
+  }
+  translateTicket();
+  document.addEventListener('mayday-language', translateTicket);
 
   // Keep the same souvenir details while editing or reopening during this visit.
   const seat = 'VIP ' + 'ABCDE'[Math.floor(Math.random() * 5)] + String(1 + Math.floor(Math.random() * 30)).padStart(2, '0');
@@ -73,7 +78,7 @@
     resetExport();
     const current = revision;
     const fan = name.value.trim();
-    status.textContent = loading;
+    status.textContent = t.ticket.loading;
     // Encode before the Share tap so native sharing keeps its user gesture.
     timer = setTimeout(async () => {
       try {
@@ -86,10 +91,10 @@
         if (!blob) throw new Error('JPEG unavailable');
         if (url) URL.revokeObjectURL(url);
         url = URL.createObjectURL(blob);
-        preview.alt = [title, fan || t.fan, seat, serial, date].join(', ');
+        preview.alt = [t.ticket.title, fan || t.fan, seat, serial, date].join(', ');
         preview.src = url;
         preview.hidden = false;
-        status.textContent = fan ? hint : prompt;
+        status.textContent = fan ? t.ticket.hint : t.ticket.prompt;
         if (!fan) return;
         save.href = url;
         save.removeAttribute('aria-disabled');
@@ -97,7 +102,7 @@
         share.hidden = !(navigator.share && navigator.canShare?.({files: [file]}));
         share.disabled = false;
       } catch {
-        if (current === revision) status.textContent = error;
+        if (current === revision) status.textContent = t.ticket.error;
       }
     }, 180);
   }
@@ -124,9 +129,9 @@
   });
   share.onclick = async () => {
     try {
-      await navigator.share({files: [file], title});
+      await navigator.share({files: [file], title: t.ticket.title});
     } catch (e) {
-      if (e.name !== 'AbortError') status.textContent = failed;
+      if (e.name !== 'AbortError') status.textContent = t.ticket.failed;
     }
   };
 })();

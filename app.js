@@ -9,6 +9,13 @@ window.addEventListener('pageshow', (e) => {
 // i18n
 // ---------------------------------------------------------------------------
 function applyTranslations() {
+  for (const [id, label] of [['back-btn', t.back], ['sticks-toggle', t.sticks]]) {
+    const button = document.getElementById(id);
+    button.title = label;
+    button.setAttribute('aria-label', label);
+  }
+  document.getElementById('sound').setAttribute('aria-label', t.mute);
+  document.getElementById('expand').setAttribute('aria-label', t.expand);
   const exit = document.getElementById('exit-btn');
   exit.title = t.ticket.exit;
   exit.setAttribute('aria-label', t.ticket.exit);
@@ -324,6 +331,7 @@ async function startWideCamera() {
 // ---------------------------------------------------------------------------
 document.addEventListener('DOMContentLoaded', () => {
   applyTranslations();
+  document.addEventListener('mayday-language', applyTranslations);
 
   const sceneEl = document.querySelector('a-scene');
   const onboardingEl = document.getElementById('onboarding');
@@ -337,8 +345,6 @@ document.addEventListener('DOMContentLoaded', () => {
   let foundOnce = false;
 
   const back = document.getElementById('back-btn');
-  back.setAttribute('aria-label', t.back);
-  back.title = t.back;
   back.addEventListener('click', () => {
     back.disabled = true;
     document.querySelectorAll('#carousel video').forEach(clip => {
@@ -369,11 +375,14 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function showPermissionError() {
+    messageEl.dataset.i18n = 'permissionDenied';
     messageEl.textContent = t.permissionDenied;
     setStatus('');
+    startBtn.dataset.i18n = 'retry';
     startBtn.textContent = t.retry;
     startBtn.disabled = false;
     started = false;
+    document.getElementById('language-picker').disabled = false;
   }
 
   function hideOnboarding() {
@@ -384,6 +393,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Guard: getUserMedia unavailable in WKWebView, non-HTTPS, or old browsers.
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    messageEl.dataset.i18n = 'unsupported';
     messageEl.textContent = t.unsupported;
     startBtn.style.display = 'none';
     return;
@@ -391,11 +401,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Enable the button once a tap can request the camera synchronously.
   function enableScanner() {
+    delete statusEl.dataset.i18n;
     startBtn.disabled = false;
     setStatus('');
   }
   if (sceneEl.hasLoaded) enableScanner();
   else {
+    statusEl.dataset.i18n = 'scanning';
     setStatus(t.scanning);
     sceneEl.addEventListener('loaded', enableScanner, { once: true });
   }
@@ -422,6 +434,7 @@ document.addEventListener('DOMContentLoaded', () => {
   startBtn.addEventListener('click', () => {
     if (started) return;
     started = true;
+    document.getElementById('language-picker').disabled = true;
     startBtn.disabled = true;
     messageEl.textContent = t.scanClips;
     setStatus('📷 ' + t.startCamera);
@@ -434,6 +447,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (error) {
       console.error('AR startup failed', error);
       setStatus(t.arError);
+      startBtn.dataset.i18n = 'retry';
       startBtn.textContent = t.retry;
       startBtn.disabled = false;
       startBtn.onclick = () => window.location.reload();
@@ -672,7 +686,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const button = document.getElementById('sticks-toggle');
   const crowd = document.getElementById('crowd');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const label = t.sticks;
   // Two small rows sway as units. Individual sticks have no animation loops.
   [...crowd.children].forEach((row, layer) => {
     const count = layer ? 15 : 22;
@@ -684,8 +697,6 @@ document.addEventListener('DOMContentLoaded', () => {
       row.appendChild(stick);
     }
   });
-  button.title = label;
-  button.setAttribute('aria-label', label);
 
   let found = false, opened = false, sticks = false, limited = false;
   let lastCue, lastFrame, samples, slow, frameId;

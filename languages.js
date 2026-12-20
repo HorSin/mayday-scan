@@ -1,6 +1,10 @@
 // Resolve the browser's preferred languages in order, including Chinese script variants.
 const translations = {
   "en": {
+    "nativeName": "English",
+    "shortName": "EN",
+    "languageLabel": "Language",
+    "automatic": "Follow phone language",
     "back": "Back to first page",
     "swipe": "Swipe to browse",
     "mute": "Mute",
@@ -50,6 +54,10 @@ const translations = {
     }
   },
   "zh": {
+    "nativeName": "简体中文",
+    "shortName": "简中",
+    "languageLabel": "语言",
+    "automatic": "跟随手机语言",
     "back": "返回首页",
     "swipe": "左右滑动切换",
     "mute": "静音",
@@ -99,6 +107,10 @@ const translations = {
     }
   },
   "es": {
+    "nativeName": "Español",
+    "shortName": "ES",
+    "languageLabel": "Idioma",
+    "automatic": "Usar el idioma del teléfono",
     "back": "Volver al inicio",
     "swipe": "Desliza para ver",
     "mute": "Silenciar",
@@ -148,6 +160,10 @@ const translations = {
     }
   },
   "zh-Hant": {
+    "nativeName": "繁體中文",
+    "shortName": "繁中",
+    "languageLabel": "語言",
+    "automatic": "跟隨手機語言",
     "back": "返回首頁",
     "swipe": "左右滑動切換",
     "mute": "靜音",
@@ -197,6 +213,10 @@ const translations = {
     }
   },
   "ms": {
+    "nativeName": "Bahasa Melayu",
+    "shortName": "MS",
+    "languageLabel": "Bahasa",
+    "automatic": "Ikut bahasa telefon",
     "back": "Kembali ke halaman utama",
     "swipe": "Leret untuk lihat",
     "mute": "Senyapkan",
@@ -246,6 +266,10 @@ const translations = {
     }
   },
   "ja": {
+    "nativeName": "日本語",
+    "shortName": "日本語",
+    "languageLabel": "言語",
+    "automatic": "端末の言語に合わせる",
     "back": "最初の画面に戻る",
     "swipe": "スワイプで切替",
     "mute": "ミュート",
@@ -295,6 +319,10 @@ const translations = {
     }
   },
   "ko": {
+    "nativeName": "한국어",
+    "shortName": "한국어",
+    "languageLabel": "언어",
+    "automatic": "휴대전화 언어 사용",
     "back": "첫 화면으로 돌아가기",
     "swipe": "좌우로 넘기기",
     "mute": "음소거",
@@ -359,6 +387,46 @@ function preferredLanguage() {
   return 'en';
 }
 
-const language = preferredLanguage();
-const t = translations[language];
+
+// Both editions share the same preference on this origin.
+const languageKey = 'mayday.concert.language';
+let manualLanguage;
+try { manualLanguage = localStorage.getItem(languageKey); } catch {}
+if (!Object.hasOwn(translations, manualLanguage)) manualLanguage = '';
+let language = manualLanguage || preferredLanguage();
+let t = translations[language];
 document.documentElement.lang = language === 'zh' ? 'zh-Hans' : language;
+
+document.addEventListener('DOMContentLoaded', () => {
+  const picker = document.getElementById('language-picker');
+  const badge = document.getElementById('current-language');
+  const automatic = new Option();
+  picker.add(automatic);
+  for (const [code, entry] of Object.entries(translations)) {
+    const option = new Option(entry.nativeName, code);
+    option.lang = code === 'zh' ? 'zh-Hans' : code;
+    picker.add(option);
+  }
+
+  function refresh() {
+    language = manualLanguage || preferredLanguage();
+    t = translations[language];
+    document.documentElement.lang = language === 'zh' ? 'zh-Hans' : language;
+    automatic.value = '';
+    automatic.textContent = t.automatic + ' (' + translations[preferredLanguage()].nativeName + ')';
+    picker.value = manualLanguage;
+    picker.setAttribute('aria-label', t.languageLabel);
+    badge.textContent = t.shortName;
+  }
+
+  refresh();
+  picker.addEventListener('change', () => {
+    manualLanguage = picker.value;
+    try {
+      if (manualLanguage) localStorage.setItem(languageKey, manualLanguage);
+      else localStorage.removeItem(languageKey);
+    } catch {} // Private browsing may only support the current visit.
+    refresh();
+    document.dispatchEvent(new Event('mayday-language'));
+  });
+});
