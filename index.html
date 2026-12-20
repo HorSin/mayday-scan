@@ -8,10 +8,10 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <title>AR Experience</title>
-  <link rel="stylesheet" href="./style.css?v=6" />
+  <link rel="stylesheet" href="./style.css?v=7" />
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
-  <script src="./app.js?v=11"></script>
+  <script src="./app.js?v=12"></script>
 </head>
 <body>
 
@@ -31,8 +31,8 @@
     <output role="status"></output>
     <select hidden aria-label="Rear camera"><option value="" data-i18n="lens">Rear camera</option></select>
     <div role="group" aria-label="Camera zoom">
-      <button type="button" value="0.6">0.6×</button>
-      <button type="button" value="1">1×</button>
+      <button type="button" value="0.6"><span data-i18n="wide">Wide</span> 0.6×</button>
+      <button type="button" value="1"><span data-i18n="standard">Standard</span> 1×</button>
     </div>
   </div>
 
@@ -57,6 +57,7 @@
     <span data-i18n="lost">Point your camera at the image</span>
   </div>
 
+  <canvas id="wide-backdrop" width="32" height="48" aria-hidden="true" hidden></canvas>
   <div id="camera-frame">
   <a-scene
     mindar-image="imageTargetSrc: ./mayday2.mind; autoStart: false; uiScanning: no; uiLoading: no; uiError: no; filterMinCF: 0.001; filterBeta: 50;"

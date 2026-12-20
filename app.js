@@ -10,6 +10,8 @@ window.addEventListener('pageshow', (e) => {
 // ---------------------------------------------------------------------------
 const translations = {
   en: {
+    wide: 'Wide',
+    standard: 'Standard',
     lens: 'Rear camera',
     tryLens: 'Choose a rear camera to try as the wide lens.',
     noWide: 'This browser offers no 0.6× setting or separate wide lens.',
@@ -25,6 +27,8 @@ const translations = {
     retry: 'Try Again',
   },
   zh: {
+    wide: '广角',
+    standard: '标准',
     lens: '后置摄像头',
     tryLens: '请选择一个后置摄像头试用广角。',
     noWide: '浏览器未提供 0.6× 或独立广角镜头。',
@@ -40,6 +44,8 @@ const translations = {
     retry: '重试',
   },
   es: {
+    wide: 'Gran angular',
+    standard: 'Normal',
     lens: 'Cámara trasera',
     tryLens: 'Elige una cámara trasera para probar el gran angular.',
     noWide: 'El navegador no ofrece 0.6× ni otro gran angular.',
@@ -92,8 +98,61 @@ function captureOptions(deviceId) {
   return { audio: false, video };
 }
 
+// Reflect the live edges into the unused space. Blur at thumbnail resolution
+// so a tall phone never has to filter a full-screen video on every frame.
+function createWideBackdrop(video) {
+  const canvas = document.getElementById('wide-backdrop');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const sample = document.createElement('canvas');
+  sample.width = sample.height = 16;
+  const small = sample.getContext('2d', { alpha: false });
+  const tiles = document.createElement('canvas');
+  tiles.width = canvas.width + 12;
+  tiles.height = canvas.height + 12;
+  const tile = tiles.getContext('2d', { alpha: false });
+  const frame = video.parentElement;
+  let timer;
+
+  function paint() {
+    if (document.hidden || video.readyState < 2 || !video.videoWidth) return;
+    const w = canvas.width * frame.clientWidth / canvas.clientWidth;
+    const h = canvas.height * frame.clientHeight / canvas.clientHeight;
+    if (!w || !h || !Number.isFinite(w + h)) return;
+    small.drawImage(video, 0, 0, 16, 16);
+    tile.save();
+    tile.translate(tiles.width / 2, tiles.height / 2);
+    const dx = Math.ceil(tiles.width / w / 2);
+    const dy = Math.ceil(tiles.height / h / 2);
+    for (let x = -dx; x <= dx; x++) {
+      for (let y = -dy; y <= dy; y++) {
+        tile.save();
+        tile.translate(x * w, y * h);
+        tile.scale(x % 2 ? -1 : 1, y % 2 ? -1 : 1);
+        tile.drawImage(sample, -w / 2, -h / 2, w + 1, h + 1);
+        tile.restore();
+      }
+    }
+    tile.restore();
+    // Blur the joined image once. The extra border keeps the edges bright.
+    ctx.filter = 'blur(2px)';
+    ctx.drawImage(tiles, -6, -6);
+  }
+
+  function toggle(wide) {
+    canvas.hidden = !wide;
+    clearInterval(timer);
+    if (wide) {
+      paint();
+      timer = setInterval(paint, 250);
+    }
+  }
+  window.addEventListener('pagehide', () => toggle(false), { once: true });
+  return toggle;
+}
+
 async function installLensControls(system) {
   const video = system.video;
+  const backdrop = createWideBackdrop(video);
   const panel = document.getElementById('lenses');
   const note = panel.querySelector('output');
   const buttons = [...panel.querySelectorAll('button')];
@@ -119,6 +178,7 @@ async function installLensControls(system) {
       button.setAttribute('aria-pressed', Number(button.value) === active);
     });
     picker.disabled = busy;
+    if (!busy) backdrop(active === 0.6);
   }
 
   // Android may allow just one active camera. Release it only on a deliberate
