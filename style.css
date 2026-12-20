@@ -12,8 +12,23 @@ html, body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
+body { background: #000; }
+
+/* MindAR sizes the feed to the scene parent. Give both the same uncropped frame. */
+#camera-frame {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(100%, calc(100vh * var(--camera-ratio, 1)));
+  height: min(100%, calc(100vw / var(--camera-ratio, 1)));
+  width: min(100%, calc(100dvh * var(--camera-ratio, 1)));
+  height: min(100dvh, calc(100vw / var(--camera-ratio, 1)));
+  overflow: hidden;
+  isolation: isolate;
+}
+
 a-scene {
-  position: fixed;
+  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;

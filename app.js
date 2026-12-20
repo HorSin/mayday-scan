@@ -153,8 +153,31 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    // Set the frame before MindAR reads its parent's size in loadedmetadata.
+    // Resizing the feed alone would move the AR overlay away from the photo.
+    const camera = mindSystem.video;
+    const frame = sceneEl.parentElement;
+    let ratio = 0;
+    function fitCamera() {
+      if (!camera.videoWidth || !camera.videoHeight) return;
+      const next = camera.videoWidth / camera.videoHeight;
+      if (ratio === next) return;
+      const changed = ratio !== 0;
+      ratio = next;
+      frame.style.setProperty('--camera-ratio', String(ratio));
+      sceneEl.resize();
+      if (changed && mindSystem.controller) mindSystem._resize();
+    }
+    camera.addEventListener('loadedmetadata', fitCamera, { once: true, capture: true });
+    camera.addEventListener('resize', fitCamera);
+
     // Time only scanner initialization, never the user's permission decision.
-    mindSystem.video.addEventListener('loadedmetadata', () => {
+    camera.addEventListener('loadedmetadata', () => {
+      const track = camera.srcObject?.getVideoTracks()[0];
+      const zoom = track?.getCapabilities?.().zoom;
+      if (zoom && zoom.min <= 1 && track.getSettings().zoom > 1) {
+        track.applyConstraints({ advanced: [{ zoom: 1 }] }).catch(() => {});
+      }
       setStatus('⏳ Loading AR engine…');
       loadTimeout = setTimeout(() => {
         setStatus('AR is taking longer than expected. Reload if scanning does not start.');

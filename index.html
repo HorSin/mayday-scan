@@ -8,10 +8,10 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <title>AR Experience</title>
-  <link rel="stylesheet" href="./style.css?v=3" />
+  <link rel="stylesheet" href="./style.css?v=4" />
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
-  <script src="./app.js?v=7"></script>
+  <script src="./app.js?v=8"></script>
 </head>
 <body>
 
@@ -57,6 +57,7 @@
     <video id="video5" data-src="./assets/video5.mp4" preload="metadata" loop playsinline webkit-playsinline crossorigin="anonymous" muted></video>
   </div>
 
+  <div id="camera-frame">
   <a-scene
     mindar-image="imageTargetSrc: ./mayday2.mind; autoStart: false; uiScanning: no; uiLoading: no; uiError: no; filterMinCF: 0.001; filterBeta: 50;"
     color-space="sRGB"
@@ -75,6 +76,7 @@
       <a-entity class="carousel-slot" geometry="primitive: plane; width: 1; height: 2" material="shader: flat; src: #video5; transparent: true; opacity: 1" position="0 0 0"></a-entity>
     </a-entity>
   </a-scene>
+  </div>
 
 </body>
 </html>
