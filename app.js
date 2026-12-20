@@ -10,6 +10,11 @@ window.addEventListener('pageshow', (e) => {
 // ---------------------------------------------------------------------------
 const translations = {
   en: {
+    lens: 'Rear camera',
+    tryLens: 'Choose a rear camera to try as the wide lens.',
+    noWide: 'This browser offers no 0.6× setting or separate wide lens.',
+    failed: 'Could not switch cameras.',
+    restart: 'Camera stopped. Reload to restart.',
     title: 'Welcome',
     instructions: 'Grant camera permissions and point your camera at the image to see the magic!',
     start: 'Start Camera',
@@ -20,6 +25,11 @@ const translations = {
     retry: 'Try Again',
   },
   zh: {
+    lens: '后置摄像头',
+    tryLens: '请选择一个后置摄像头试用广角。',
+    noWide: '浏览器未提供 0.6× 或独立广角镜头。',
+    failed: '无法切换摄像头。',
+    restart: '摄像头已停止，请刷新页面。',
     title: '欢迎',
     instructions: '请允许使用摄像头，并将摄像头对准图片，见证奇迹的发生！',
     start: '启动摄像头',
@@ -30,6 +40,11 @@ const translations = {
     retry: '重试',
   },
   es: {
+    lens: 'Cámara trasera',
+    tryLens: 'Elige una cámara trasera para probar el gran angular.',
+    noWide: 'El navegador no ofrece 0.6× ni otro gran angular.',
+    failed: 'No se pudo cambiar de cámara.',
+    restart: 'Cámara detenida. Recarga la página.',
     title: 'Bienvenido',
     instructions: '¡Concede permiso para usar la cámara y apúntala a la imagen para ver la magia!',
     start: 'Iniciar cámara',
@@ -55,6 +70,142 @@ function applyTranslations() {
   });
 }
 
+async function setZoom(track, value) {
+  const range = track.getCapabilities?.()?.zoom;
+  if (!range || value < range.min || value > range.max) return false;
+  const matches = () => Math.abs(track.getSettings().zoom - value) < 0.01;
+  if (!matches()) {
+    await track.applyConstraints({ ...track.getConstraints(), advanced: [{ zoom: value }] });
+  }
+  return matches();
+}
+
+async function installLensControls(system) {
+  const video = system.video;
+  const panel = document.getElementById('lenses');
+  const note = panel.querySelector('output');
+  const buttons = [...panel.querySelectorAll('button')];
+  const picker = panel.querySelector('select');
+  const track = () => video.srcObject.getVideoTracks()[0];
+  const main = track().getSettings().deviceId;
+  const ultra = /ultra[ -]?wide|0[.,]6\s*[x×]|超广角|超廣角/i;
+  let alternate;
+  let manualLens = false;
+  let active = 1;
+  let busy = false;
+  let timer;
+
+  function message(text) {
+    clearTimeout(timer);
+    note.textContent = text;
+    if (text) timer = setTimeout(() => { note.textContent = ''; }, 4500);
+  }
+
+  function display() {
+    buttons.forEach(button => {
+      button.disabled = busy;
+      button.setAttribute('aria-pressed', Number(button.value) === active);
+    });
+    picker.disabled = busy;
+  }
+
+  // Android may allow just one active camera. Release it only on a deliberate
+  // lens change, and restore it if opening the selected camera fails.
+  async function changeCamera(id) {
+    const previous = track().getSettings().deviceId;
+    if (previous === id) return;
+    const open = async deviceId => {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { deviceId: { exact: deviceId }, facingMode: { ideal: 'environment' },
+          width: { ideal: video.width }, height: { ideal: video.height } },
+      });
+      try {
+        if (stream.getVideoTracks()[0].getSettings().facingMode === 'user') {
+          throw new Error('Rear camera required');
+        }
+        video.srcObject = stream;
+        await video.play();
+      } catch (error) {
+        stream.getTracks().forEach(t => t.stop());
+        throw error;
+      }
+    };
+    system.pause();
+    system.anchorEntities.forEach(({ el }) => el.updateWorldMatrix(null));
+    track().stop();
+    try {
+      await open(id);
+    } catch (error) {
+      await open(previous);
+      throw error;
+    } finally {
+      if (track().readyState === 'live') {
+        system._resize();
+        system.controller.processVideo(video);
+      }
+    }
+  }
+
+  async function choose(value, selected) {
+    if (busy) return;
+    busy = true;
+    picker.hidden = true;
+    display();
+    message('');
+    try {
+      if (selected) {
+        await changeCamera(selected);
+        alternate = selected;
+        manualLens = true;
+      } else if (value === 1) {
+        if (main) await changeCamera(main);
+        await setZoom(track(), 1);
+      } else if (manualLens && active === 0.6) {
+        // Tap the selected wide setting again to try another rear lens.
+        picker.hidden = false;
+        message(t.tryLens);
+        return;
+      } else if (active === 0.6 && alternate && track().getSettings().deviceId === alternate) {
+        return;
+      } else if (!await setZoom(track(), 0.6).catch(() => false)) {
+        if (alternate) {
+          await changeCamera(alternate);
+          active = value;
+          return;
+        }
+        if (picker.options.length > 1) {
+          picker.value = '';
+          picker.hidden = false;
+          message(t.tryLens);
+        } else message(t.noWide);
+        return;
+      }
+      active = value;
+    } catch (error) {
+      message(track().readyState === 'live' ? t.failed : t.restart);
+    } finally {
+      busy = false;
+      display();
+    }
+  }
+
+  buttons.forEach(button => button.onclick = () => choose(Number(button.value)));
+  picker.onchange = () => { if (picker.value) choose(0.6, picker.value); };
+  display();
+  panel.hidden = false;
+  if (!main || !navigator.mediaDevices.enumerateDevices) return;
+  const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+  for (const device of devices) {
+    if (device.kind !== 'videoinput' || !device.deviceId || device.deviceId === main) continue;
+    if (/front|selfie|facetime|前置/i.test(device.label)) continue;
+    if (ultra.test(device.label)) alternate = device.deviceId;
+    else if (/rear|back|environment|后置|後置/i.test(device.label)) {
+      picker.add(new Option(device.label, device.deviceId));
+    }
+  }
+}
+
 // MindAR 1.2.5 hardcodes its video constraints. Customize just its camera
 // setup so tracking starts with the final stream size, without a second request.
 async function startWideCamera() {
@@ -69,43 +220,7 @@ async function startWideCamera() {
       video: { facingMode: 'environment', resizeMode: { ideal: 'none' } },
     });
     const track = stream.getVideoTracks()[0];
-    let adjusting = false;
-    let monitor;
-    async function widen() {
-      if (adjusting || track.readyState !== 'live') return;
-      adjusting = true;
-      try {
-        const min = track.getCapabilities?.()?.zoom?.min;
-        if (!Number.isFinite(min)) return;
-        const current = track.getSettings().zoom;
-        if (current !== min) {
-          await track.applyConstraints({
-            ...track.getConstraints(),
-            advanced: [{ zoom: min }],
-          });
-        }
-        // Watch only tracks with verifiable zoom control. Stop if the browser
-        // ignores the request rather than repeatedly reconfiguring the camera.
-        if (track.getSettings().zoom !== min) clearInterval(monitor);
-        else if (!monitor) monitor = setInterval(widen, 1000);
-      } catch (error) {
-        clearInterval(monitor);
-        console.warn('Camera zoom unavailable', error.name);
-      } finally {
-        adjusting = false;
-      }
-    }
-    function stopMonitoring() {
-      clearInterval(monitor);
-      video.removeEventListener('playing', widen);
-      track.removeEventListener('unmute', widen);
-    }
-    track.addEventListener('ended', stopMonitoring, { once: true });
-    window.addEventListener('pagehide', stopMonitoring, { once: true });
-    await widen();
-    // A camera may restore its saved zoom when the preview starts or resumes.
-    video.addEventListener('playing', widen);
-    track.addEventListener('unmute', widen);
+    await setZoom(track, 1).catch(() => false);
     video.addEventListener('loadedmetadata', () => {
       video.width = video.videoWidth;
       video.height = video.videoHeight;
@@ -187,6 +302,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setStatus('');
     onboardingEl.classList.add('hidden');
     scanningOverlayEl.hidden = false;
+    installLensControls(sceneEl.systems['mindar-image-system']);
   });
 
   sceneEl.addEventListener('arError', () => {

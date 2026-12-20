@@ -8,10 +8,10 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <title>AR Experience</title>
-  <link rel="stylesheet" href="./style.css?v=4" />
+  <link rel="stylesheet" href="./style.css?v=5" />
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
-  <script src="./app.js?v=9"></script>
+  <script src="./app.js?v=10"></script>
 </head>
 <body>
 
@@ -24,6 +24,15 @@
       </p>
       <button id="start-btn" disabled data-i18n="start" type="button">Start Camera</button>
       <p id="onboarding-status" class="status" hidden></p>
+    </div>
+  </div>
+
+  <div id="lenses" hidden>
+    <output role="status"></output>
+    <select hidden aria-label="Rear camera"><option value="" data-i18n="lens">Rear camera</option></select>
+    <div role="group" aria-label="Camera zoom">
+      <button type="button" value="0.6">0.6×</button>
+      <button type="button" value="1">1×</button>
     </div>
   </div>
 
