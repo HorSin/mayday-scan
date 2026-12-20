@@ -55,6 +55,69 @@ function applyTranslations() {
   });
 }
 
+// MindAR 1.2.5 hardcodes its video constraints. Customize just its camera
+// setup so tracking starts with the final stream size, without a second request.
+async function startWideCamera() {
+  const video = this.video = document.createElement('video');
+  video.autoplay = video.muted = video.playsInline = true;
+  video.style.cssText = 'position:absolute;top:0;left:0;z-index:-2';
+  this.container.appendChild(video);
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: 'environment', resizeMode: { ideal: 'none' } },
+    });
+    const track = stream.getVideoTracks()[0];
+    let adjusting = false;
+    let monitor;
+    async function widen() {
+      if (adjusting || track.readyState !== 'live') return;
+      adjusting = true;
+      try {
+        const min = track.getCapabilities?.()?.zoom?.min;
+        if (!Number.isFinite(min)) return;
+        const current = track.getSettings().zoom;
+        if (current !== min) {
+          await track.applyConstraints({
+            ...track.getConstraints(),
+            advanced: [{ zoom: min }],
+          });
+        }
+        // Watch only tracks with verifiable zoom control. Stop if the browser
+        // ignores the request rather than repeatedly reconfiguring the camera.
+        if (track.getSettings().zoom !== min) clearInterval(monitor);
+        else if (!monitor) monitor = setInterval(widen, 1000);
+      } catch (error) {
+        clearInterval(monitor);
+        console.warn('Camera zoom unavailable', error.name);
+      } finally {
+        adjusting = false;
+      }
+    }
+    function stopMonitoring() {
+      clearInterval(monitor);
+      video.removeEventListener('playing', widen);
+      track.removeEventListener('unmute', widen);
+    }
+    track.addEventListener('ended', stopMonitoring, { once: true });
+    window.addEventListener('pagehide', stopMonitoring, { once: true });
+    await widen();
+    // A camera may restore its saved zoom when the preview starts or resumes.
+    video.addEventListener('playing', widen);
+    track.addEventListener('unmute', widen);
+    video.addEventListener('loadedmetadata', () => {
+      video.width = video.videoWidth;
+      video.height = video.videoHeight;
+      this._startAR();
+    }, { once: true });
+    video.srcObject = stream;
+  } catch (error) {
+    stream?.getTracks().forEach(track => track.stop());
+    this.el.emit('arError', { error: 'VIDEO_FAIL', cause: error.name });
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Onboarding flow (plain DOM — no A-Frame scene access here)
 // ---------------------------------------------------------------------------
@@ -143,6 +206,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // MindAR 1.2.5 requests the camera inside start(). Keep it first on tap.
     const mindSystem = sceneEl.systems['mindar-image-system'];
     try {
+      mindSystem._startVideo = startWideCamera;
       mindSystem.start();
     } catch (error) {
       console.error('AR startup failed', error);
@@ -173,11 +237,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Time only scanner initialization, never the user's permission decision.
     camera.addEventListener('loadedmetadata', () => {
-      const track = camera.srcObject?.getVideoTracks()[0];
-      const zoom = track?.getCapabilities?.().zoom;
-      if (zoom && zoom.min <= 1 && track.getSettings().zoom > 1) {
-        track.applyConstraints({ advanced: [{ zoom: 1 }] }).catch(() => {});
-      }
       setStatus('⏳ Loading AR engine…');
       loadTimeout = setTimeout(() => {
         setStatus('AR is taking longer than expected. Reload if scanning does not start.');
