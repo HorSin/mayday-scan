@@ -458,3 +458,5 @@ a-scene .a-enter-vr, a-scene .a-enter-ar { display: none; }
 @media (orientation: landscape) and (max-height: 600px) {
   .language-switch { right: auto; left: calc(14px + env(safe-area-inset-left)); }
 }
+
+#band:lang(zh) { letter-spacing: .06em; line-height: 1.12; }

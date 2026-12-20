@@ -19,6 +19,7 @@
     dialog.querySelector('label').textContent = copy.label;
     name.placeholder = copy.placeholder;
     save.textContent = copy.download;
+    save.download = language === 'en' ? 'Mayday-Concert.jpg' : t.pageTitle + '.jpg';
     share.textContent = copy.send;
   }
   translateTicket();
@@ -54,7 +55,7 @@
       ctx.fillStyle = color;
       ctx.fillText(value, x, y, width);
     }
-    text('MAYDAY   /   ' + t.souvenir, 68, 2013, 42, 760, gold);
+    text(t.band + '   /   ' + t.souvenir, 68, 2013, 42, 760, gold);
     text(date.toLocaleUpperCase(language), 1372, 2013, 44, 480, gold, 'right');
     text(fan || t.fan, 68, 2156, 106, 930);
     text(seat, 1372, 2156, 82, 350, '#fff4e5', 'right');
