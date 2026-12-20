@@ -112,21 +112,7 @@ document.addEventListener('DOMContentLoaded', () => {
     started = true;
     startBtn.disabled = true;
 
-    // Phase 1: request camera permission.
-    setStatus('📷 Please allow camera access…');
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' },
-        audio: false,
-      });
-      stream.getTracks().forEach((track) => track.stop());
-    } catch (err) {
-      showPermissionError();
-      return;
-    }
-
-    // Phase 2: camera granted — initialise the AR engine.
+    // Let MindAR open the camera once, after the scene is ready.
     setStatus('⏳ Loading AR engine…');
 
     // Unlock iOS media engine for video elements inside the gesture handler.
@@ -137,10 +123,7 @@ document.addEventListener('DOMContentLoaded', () => {
       else video.pause();
     });
 
-    // Give iOS time to fully release the pre-warm camera track before MindAR
-    // opens its own stream.
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-
+    if (!sceneEl.hasLoaded) await new Promise(resolve => sceneEl.addEventListener('loaded', resolve, {once:true}));
     const mindSystem = sceneEl.systems['mindar-image-system'];
     if (!mindSystem) { showPermissionError(); return; }
 
@@ -151,7 +134,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    // Phase 3: AR ready — hide onboarding card and show scanning instructions.
+    // AR ready — hide onboarding card and show scanning instructions.
     sceneEl.addEventListener('arReady', () => {
       setStatus('');
       onboardingEl.classList.add('hidden');
