@@ -17,8 +17,7 @@ const translations = {
     noWide: 'This browser offers no 0.6× setting or separate wide lens.',
     failed: 'Could not switch cameras.',
     restart: 'Camera stopped. Reload to restart.',
-    title: 'Welcome',
-    instructions: 'Grant camera permissions and point your camera at the image to see the magic!',
+    instructions: 'Scan your Mayday photo and swipe through eight concert clips.',
     start: 'Start Camera',
     scanning: 'Looking for the image…',
     scanInstruction: 'Point your camera at this image',
@@ -34,8 +33,7 @@ const translations = {
     noWide: '浏览器未提供 0.6× 或独立广角镜头。',
     failed: '无法切换摄像头。',
     restart: '摄像头已停止，请刷新页面。',
-    title: '欢迎',
-    instructions: '请允许使用摄像头，并将摄像头对准图片，见证奇迹的发生！',
+    instructions: '扫描五月天照片，左右滑动浏览八段演唱会视频。',
     start: '启动摄像头',
     scanning: '正在寻找图片…',
     scanInstruction: '请将摄像头对准此图片',
@@ -51,8 +49,7 @@ const translations = {
     noWide: 'El navegador no ofrece 0.6× ni otro gran angular.',
     failed: 'No se pudo cambiar de cámara.',
     restart: 'Cámara detenida. Recarga la página.',
-    title: 'Bienvenido',
-    instructions: '¡Concede permiso para usar la cámara y apúntala a la imagen para ver la magia!',
+    instructions: 'Escanea tu foto de Mayday y desliza para ver ocho videos del concierto.',
     start: 'Iniciar cámara',
     scanning: 'Buscando la imagen…',
     scanInstruction: 'Apunta la cámara hacia esta imagen',
@@ -588,7 +585,9 @@ AFRAME.registerComponent('video-carousel', {
   showVideo() {
     const active = this.videos[this.active];
     this.videos.forEach((video, i) => {
-      const offset = (i - this.active + 7) % 5 - 2;
+      const count = this.videos.length;
+      const distance = (i - this.active + count) % count;
+      const offset = distance > count / 2 ? distance - count : distance;
       video.dataset.slot = offset;
       if (video !== active) {
         video.pause();
