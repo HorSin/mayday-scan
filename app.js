@@ -150,7 +150,58 @@ function createWideBackdrop(video) {
   return toggle;
 }
 
-async function installLensControls(system) {
+// Some phones expose 0.6× as a zoom step, others as a separate rear camera.
+const wideKey = 'mayday-wide-camera';
+async function preferredCamera() {
+  let stream = await navigator.mediaDevices.getUserMedia(captureOptions());
+  const track = stream.getVideoTracks()[0];
+  const main = track.getSettings().deviceId;
+  const result = { stream, main, active: 1, rear: [] };
+  if (await setZoom(track, 0.6).catch(() => false)) {
+    result.active = 0.6;
+    return result;
+  }
+  await setZoom(track, 1).catch(() => false);
+  if (!main || !navigator.mediaDevices.enumerateDevices) return result;
+  const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+  const ultra = /ultra[ -]?wide|0[.,]6\s*[x×]|超广角|超廣角/i;
+  let saved;
+  try { saved = localStorage.getItem(wideKey); } catch {}
+  for (const device of devices) {
+    if (device.kind !== 'videoinput' || !device.deviceId || device.deviceId === main) continue;
+    if (/front|selfie|facetime|前置/i.test(device.label)) continue;
+    if (ultra.test(device.label)) result.alternate = device.deviceId;
+    else if (/rear|back|environment|后置|後置/i.test(device.label)) result.rear.push(device);
+  }
+  if (result.rear.some(device => device.deviceId === saved)) {
+    result.alternate = saved;
+    result.manualLens = true;
+  }
+  if (!result.alternate) return result;
+
+  // Release the default lens only after identifying a wide alternative. Start
+  // tracking once, with the final stream's dimensions.
+  track.stop();
+  try {
+    stream = await navigator.mediaDevices.getUserMedia(captureOptions(result.alternate));
+    if (stream.getVideoTracks()[0].getSettings().facingMode === 'user') {
+      stream.getTracks().forEach(t => t.stop());
+      throw new Error('Rear camera required');
+    }
+    result.stream = stream;
+    result.active = 0.6;
+  } catch {
+    result.stream = await navigator.mediaDevices.getUserMedia(captureOptions(main));
+    if (result.manualLens) {
+      result.manualLens = false;
+      result.alternate = undefined;
+      try { localStorage.removeItem(wideKey); } catch {}
+    }
+  }
+  return result;
+}
+
+function installLensControls(system) {
   const video = system.video;
   const backdrop = createWideBackdrop(video);
   const panel = document.getElementById('lenses');
@@ -158,11 +209,9 @@ async function installLensControls(system) {
   const buttons = [...panel.querySelectorAll('button')];
   const picker = panel.querySelector('select');
   const track = () => video.srcObject.getVideoTracks()[0];
-  const main = track().getSettings().deviceId;
-  const ultra = /ultra[ -]?wide|0[.,]6\s*[x×]|超广角|超廣角/i;
-  let alternate;
-  let manualLens = false;
-  let active = 1;
+  const { main, rear } = system.lenses;
+  let { alternate, manualLens = false, active } = system.lenses;
+  for (const device of rear) picker.add(new Option(device.label, device.deviceId));
   let busy = false;
   let timer;
 
@@ -227,6 +276,7 @@ async function installLensControls(system) {
         await changeCamera(selected);
         alternate = selected;
         manualLens = true;
+        try { localStorage.setItem(wideKey, selected); } catch {}
       } else if (value === 1) {
         if (main) await changeCamera(main);
         await setZoom(track(), 1);
@@ -263,20 +313,8 @@ async function installLensControls(system) {
   picker.onchange = () => { if (picker.value) choose(0.6, picker.value); };
   display();
   panel.hidden = false;
-  if (!main || !navigator.mediaDevices.enumerateDevices) return;
-  const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
-  for (const device of devices) {
-    if (device.kind !== 'videoinput' || !device.deviceId || device.deviceId === main) continue;
-    if (/front|selfie|facetime|前置/i.test(device.label)) continue;
-    if (ultra.test(device.label)) alternate = device.deviceId;
-    else if (/rear|back|environment|后置|後置/i.test(device.label)) {
-      picker.add(new Option(device.label, device.deviceId));
-    }
-  }
 }
 
-// MindAR 1.2.5 hardcodes its video constraints. Customize just its camera
-// setup so tracking starts with the final stream size, without a second request.
 async function startWideCamera() {
   const video = this.video = document.createElement('video');
   video.autoplay = video.muted = video.playsInline = true;
@@ -284,9 +322,8 @@ async function startWideCamera() {
   this.container.appendChild(video);
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia(captureOptions());
-    const track = stream.getVideoTracks()[0];
-    await setZoom(track, 1).catch(() => false);
+    this.lenses = await preferredCamera();
+    stream = this.lenses.stream;
     video.addEventListener('loadedmetadata', () => {
       video.width = video.videoWidth;
       video.height = video.videoHeight;
