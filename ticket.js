@@ -25,9 +25,8 @@
   translateTicket();
   document.addEventListener('mayday-language', translateTicket);
 
-  // Keep the same souvenir details while editing or reopening during this visit.
-  const seat = 'VIP ' + 'ABCDE'[Math.floor(Math.random() * 5)] + String(1 + Math.floor(Math.random() * 30)).padStart(2, '0');
-  const serial = crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8, '0').toUpperCase();
+  const seat = 'VIP 329';
+  const serial = '5525-1314MDKL';
   let poster, file, url, timer, revision = 0;
 
   function draw(fan) {
@@ -61,7 +60,7 @@
     text(seat, 1372, 2156, 82, 350, '#fff4e5', 'right');
     ctx.fillStyle = '#ea938477';
     ctx.fillRect(68, 2221, 1304, 3);
-    text('№ 5525–' + serial, 68, 2323, 49, 680);
+    text('№ ' + serial, 68, 2323, 49, 680);
     text(t.disclaimer, 1372, 2323, 38, 610, gold, 'right');
     return canvas;
   }
